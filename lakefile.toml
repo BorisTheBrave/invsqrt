@@ -1,0 +1,13 @@
+name = "InvSqrt"
+version = "0.1.0"
+defaultTargets = ["InvSqrt"]
+
+[[lean_lib]]
+name = "InvSqrt"
+
+[[lean_exe]]
+name = "invsq"
+root = "Main"
+
+[[lean_lib]]
+name = "Test"
