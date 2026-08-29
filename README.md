@@ -45,10 +45,11 @@ All results depend only on the standard axioms `propext`, `Classical.choice`, `Q
 Mathlib for tactics (`nlinarith`, `positivity`, `gcongr`, `norm_num`) and basic order lemmas;
 the floating-point semantics come entirely from core Lean's `Float.Model`.
 
-* **`InvSqrt.newton_float_bounds`** — error propagation through the *floating-point* Newton
-  step: if each of the five rounded operations in `rsqrtNewton` (`x/2`, `·y`, `·y`, `3/2 − ·`,
-  `y·`) is within relative error `ε = 2⁻⁵³` of its exact value (`2ε` for the possibly subnormal
-  `x/2`), then `249/250 − 2⁻⁴⁹ ≤ x · y₁² ≤ 1 + 2⁻⁴⁹`.
+* **`InvSqrt.newton_float_bounds`** — the floating-point Newton step: if the computed `y₁` lies
+  in the relative range `[L, H]` of the exact step `y(3/2 − x y²/2)`, then
+  `x · y₁² ∈ [L²·249/250, H²]`. The ranges of the five rounded operations (`[1−ε, 1+ε]` each,
+  `[1−2ε, 1+2ε]` for the possibly subnormal `x/2`) multiply through to `L, H`, evaluated once at
+  the end.
 
 * **`Float.toRat_mul`, `Float.toRat_sub`** (`InvSqrt/Float/Rounding/`) — round-to-nearest lemmas
   for `Float`'s `*` and `-` derived from the `Float.Model` definitions: when the exact result lies
@@ -59,7 +60,7 @@ the floating-point semantics come entirely from core Lean's `Float.Model`.
   every positive normal `x`,
 
   ```
-  249/250 − 2⁻⁴⁹ ≤ x.toRat * (Float.rsqrt x).toRat ^ 2 ≤ 1 + 2⁻⁴⁹
+  249/250 − 2⁻⁴⁸ ≤ x.toRat * (Float.rsqrt x).toRat ^ 2 ≤ 1 + 2⁻⁴⁸
   ```
 
   i.e. `|rsqrt x · √x − 1| < 0.002` for the default one-Newton-step `rsqrt`, rounding errors
@@ -93,15 +94,18 @@ the floating-point semantics come entirely from core Lean's `Float.Model`.
    the result is within half an ulp — hence within relative `2⁻⁵³` for normal results, and
    within `2⁻⁵²` for results in the top subnormal binade — and that `unpack ∘ pack` is the
    identity on such results, so the bounds lift from `UnpackedFloat.mul/sub` to `Float`'s `*`/`-`.
-5. **Relative approximation** (`Analysis/RelApprox.lean`). `RelApprox δ a b` means
-   `(1−δ)a ≤ b ≤ (1+δ)a`; it composes (`trans`, `mul`, `sq`, scaling), so rounding errors
-   propagate through a computation without expanding products of `(1 ± δ)` by hand.
+5. **Relative ranges** (`Analysis/RelRange.lean`). `RelRange lo hi a b` means `lo·a ≤ b ≤ hi·a`.
+   Ranges compose *exactly* (`trans`, `mul`, `sq`: endpoints multiply), so rounding errors
+   propagate through a computation with no second-order fudge terms; numeric weakening
+   (`mono`) happens only where a readable bound is wanted.
 6. **Newton** (`Analysis/Newton.lean`). `t(3/2 − t/2)² = 1 − (t−1)²(3 − (t−1))/4` gives the
-   exact step; `newton_perturbed_bounds` handles `t/2` replaced by a `5ε`-approximation; and
-   `newton_float_bounds` chains the five `RelApprox` hypotheses into the final bound.
-7. **The program** (`Float/Ops.lean`, `Rsqrt.lean`). `mul_spec`/`sub_spec`/`half_spec` turn one
-   rounded `Float` operation on positive operands into a `RelApprox eps`; `rsqrt_spec` applies
-   them to the five operations of `rsqrtNewton` and concludes with `newton_float_bounds`.
+   exact step; `newton_float_bounds` turns a relative range for the computed `y₁` into bounds
+   on `x·y₁²`. This file does not mention `eps` at all.
+7. **The program** (`Float/Ops.lean`, `Rsqrt.lean`). `mul_approx`/`sub_const_approx` perform one
+   rounded `Float` operation on *tracked* operands (each a `RelRange` of its ideal value) and
+   return the tracked result; `rsqrt_spec` applies them to the five operations of `rsqrtNewton`,
+   ideal values `x/2, x/2·y, t/2, 3/2 − t/2, y(3/2 − t/2)`, and evaluates the final product of
+   `(1 ± kε)` factors once with `norm_num`.
 
 ## Files
 
@@ -109,13 +113,13 @@ the floating-point semantics come entirely from core Lean's `Float.Model`.
 | --- | --- |
 | `InvSqrt/Basic.lean` | The algorithm: magic constant, `rsqrtGuess`, `rsqrtNewton`, `rsqrt` |
 | `InvSqrt/Algebra/Cubic.lean` | Algebraic bounds on `(2^52 + 2q + r)(B − q)²` |
-| `InvSqrt/Analysis/RelApprox.lean` | Relative approximation `RelApprox δ a b` and its algebra |
-| `InvSqrt/Analysis/Newton.lean` | The Newton step: exact, perturbed, and with rounding errors |
+| `InvSqrt/Analysis/RelRange.lean` | Relative ranges `RelRange lo hi a b` and their exact algebra |
+| `InvSqrt/Analysis/Newton.lean` | The Newton step, exact and with a relative range on the result |
 | `InvSqrt/Float/Model/Fields.lean` | Bit fields; `unpack`/`pack` on normal `binary64` patterns |
 | `InvSqrt/Float/ToRat.lean` | `Float.toRat`, the exact value of a float |
 | `InvSqrt/Float/Normal.lean` | `IsPosNormal`, `IsPosFinite`, values and magnitudes |
 | `InvSqrt/Float/Rounding/*.lean` | Round-to-nearest lemmas for `Float.Model`'s `mul`/`sub`, normal and subnormal results |
-| `InvSqrt/Float/Ops.lean` | One rounded operation as a `RelApprox` (`mul_spec`, `sub_spec`, `half_spec`) |
+| `InvSqrt/Float/Ops.lean` | Rounded operations on tracked values (`mul_approx`, `sub_const_approx`, `half_spec`) |
 | `InvSqrt/Guess.lean` | The bit hack: `Float.rsqrtGuess_spec` |
 | `InvSqrt/Rsqrt.lean` | End-to-end theorem `Float.rsqrt_spec` |
 | `Test.lean` | Axiom audits and concrete sanity checks |

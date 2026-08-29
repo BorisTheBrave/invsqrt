@@ -1,6 +1,6 @@
 import InvSqrt.Basic
 import InvSqrt.Algebra.Cubic
-import InvSqrt.Analysis.RelApprox
+import InvSqrt.Analysis.RelRange
 import InvSqrt.Analysis.Newton
 import InvSqrt.Float.Model.Fields
 import InvSqrt.Float.ToRat
