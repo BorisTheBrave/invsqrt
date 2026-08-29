@@ -37,7 +37,7 @@ Let `x.toRat : Rat` be the exact value of a `Float` (defined through `Float.Mode
   i.e. `|y₀·√x − 1| < 0.035` for **every one of the 2⁶³ − 2⁵³ positive normal doubles**.
   (The true maximum relative error of this constant is ≈ 0.0344, so the bound is nearly tight.)
 
-* **`Float.rsqrtGuess_ratNewton_spec`** — after one Newton step in *exact* arithmetic,
+* **`Float.rsqrtGuess_newtonStep_spec`** — after one Newton step in *exact* arithmetic,
   `y₁ = y₀ (3/2 − x/2 · y₀²)`, we have `249/250 ≤ x · y₁² ≤ 1`, i.e. `|y₁·√x − 1| < 0.002`.
 
 All results depend only on the standard axioms `propext`, `Classical.choice`, `Quot.sound`
@@ -50,7 +50,7 @@ the floating-point semantics come entirely from core Lean's `Float.Model`.
   `y·`) is within relative error `ε = 2⁻⁵³` of its exact value (`2ε` for the possibly subnormal
   `x/2`), then `249/250 − 2⁻⁴⁹ ≤ x · y₁² ≤ 1 + 2⁻⁴⁹`.
 
-* **`Float.toRat_mul`, `Float.toRat_sub`** (`InvSqrt/Rounding.lean`) — round-to-nearest lemmas
+* **`Float.toRat_mul`, `Float.toRat_sub`** (`InvSqrt/Float/Rounding/`) — round-to-nearest lemmas
   for `Float`'s `*` and `-` derived from the `Float.Model` definitions: when the exact result lies
   in the normal range `[2⁻¹⁰²², 2¹⁰²³)`, the computed result is a normal float within relative
   error `2⁻⁵³` (and within half an ulp) of the exact value.
@@ -76,42 +76,47 @@ the floating-point semantics come entirely from core Lean's `Float.Model`.
 
 ## Proof outline
 
-1. **Bits → fields** (`InvSqrt/Model.lean`, `InvSqrt/Guess.lean`). `Float.ofBits` is, in the
+1. **Bits → fields** (`Float/Model/Fields.lean`, `Float/Normal.lean`). `Float.ofBits` is, in the
    model, `pack ∘ unpack` (it canonicalizes `NaN`s). We show `unpack` of a normal bit pattern is
    `.finite sign (2^52 + m) (E − 1075)` and that `pack ∘ unpack` is the identity there, so the
    guess's bits are literally `magic − bits/2`, and `omega` computes its fields from the input's.
-2. **Three cases.** With biased exponent `E` and mantissa field `m = 2q + r`, the guess's bit
-   pattern is `(1534 − E/2)·2^52 + Mm − q`, up to a borrow. Depending on the parity of `E` and the
-   borrow, `x · y₀² = X · Y² / 2^s` with `s ∈ {157, 158, 159}`, where `X = 2^52 + m` and
-   `Y = B − q` for a constant `B`.
-3. **Cubic bounds** (`InvSqrt/Cubic.lean`). `X · Y²` is a cubic in `q`; it is bounded above via
+2. **Three cases** (`Guess.lean`). With biased exponent `E` and mantissa field `m = 2q + r`, the
+   guess's bit pattern is `(1534 − E/2)·2^52 + Mm − q`, up to a borrow. Depending on the parity of
+   `E` and the borrow, `x · y₀² = X · Y² / 2^s` with `s ∈ {157, 158, 159}`, where `X = 2^52 + m`
+   and `Y = B − q` for a constant `B`.
+3. **Cubic bounds** (`Algebra/Cubic.lean`). `X · Y²` is a cubic in `q`; it is bounded above via
    the stationary-point identity `27(a+2q)(B−q)² = (a+2B)³ − (3q − (B−a))²(8B + a − 6q)` and below
    via concavity (cubic minus chord `= (q−lo)(hi−q)(K−2q)`). These are polynomial identities
-   checked by `grind`, with the numeric endpoint values checked by `decide` on 160-bit integers.
-4. **Rationals.** `(X·2^ex)(Y·2^ey)² = X·Y²/2^s` since `ex + 2·ey = −s` (`Guess.mul_two_zpow_sq`).
-5. **Newton** (`InvSqrt/Newton.lean`). `t(3/2 − t/2)² = 1 − (t−1)²(3 − (t−1))/4`, bounded by
-   `grind` with a couple of product hints.
-6. **Rounding lemmas** (`InvSqrt/Rounding.lean`). The model's `roundWithAccuracy` shifts the
-   exact mantissa right (`ExtendedMantissa` with round/sticky bits) and rounds to nearest even;
-   we prove the result is within half an ulp, hence within relative `2⁻⁵³`, and normal when the
-   exact value is in range; then `unpack ∘ pack` is shown to be the identity on such results, so
-   the bounds lift from `UnpackedFloat.mul/sub` to `Float`'s `*`/`-`.
-7. **Rounding errors** (`InvSqrt/NewtonError.lean`, `InvSqrt/Rsqrt.lean`). The five relative perturbations are
-   propagated by monotonicity (`Rat.mul_le_mul_of_nonneg_*`); the perturbed value
-   `t(3/2 − c)²` with `c = t/2 (1 + O(3ε))` is compared to `t(3/2 − t/2)²` via product hints
-   for the cross term, and `grind` closes the exact-rational numerics.
+   checked by `ring`, with the numeric endpoint values checked by `decide` on 160-bit integers.
+4. **Rounding lemmas** (`Float/Rounding/`). The model's `roundWithAccuracy` shifts the exact
+   mantissa right (`ExtendedMantissa` with round/sticky bits) and rounds to nearest even; we prove
+   the result is within half an ulp — hence within relative `2⁻⁵³` for normal results, and
+   within `2⁻⁵²` for results in the top subnormal binade — and that `unpack ∘ pack` is the
+   identity on such results, so the bounds lift from `UnpackedFloat.mul/sub` to `Float`'s `*`/`-`.
+5. **Relative approximation** (`Analysis/RelApprox.lean`). `RelApprox δ a b` means
+   `(1−δ)a ≤ b ≤ (1+δ)a`; it composes (`trans`, `mul`, `sq`, scaling), so rounding errors
+   propagate through a computation without expanding products of `(1 ± δ)` by hand.
+6. **Newton** (`Analysis/Newton.lean`). `t(3/2 − t/2)² = 1 − (t−1)²(3 − (t−1))/4` gives the
+   exact step; `newton_perturbed_bounds` handles `t/2` replaced by a `5ε`-approximation; and
+   `newton_float_bounds` chains the five `RelApprox` hypotheses into the final bound.
+7. **The program** (`Float/Ops.lean`, `Rsqrt.lean`). `mul_spec`/`sub_spec`/`half_spec` turn one
+   rounded `Float` operation on positive operands into a `RelApprox eps`; `rsqrt_spec` applies
+   them to the five operations of `rsqrtNewton` and concludes with `newton_float_bounds`.
 
 ## Files
 
 | File | Contents |
 | --- | --- |
-| `InvSqrt/Basic.lean` | Definitions: magic constant, guess, Newton step, `rsqrt`, `IsPosNormal`, `toRat` |
-| `InvSqrt/Model.lean` | `unpack`/`pack` on normal `binary64` bit patterns |
-| `InvSqrt/Cubic.lean` | Algebraic bounds on `(2^52 + 2q + r)(B − q)²`: one generic lemma, three instances |
-| `InvSqrt/Guess.lean` | Main theorem `Float.rsqrtGuess_spec` |
-| `InvSqrt/Newton.lean` | Exact Newton step bound |
-| `InvSqrt/NewtonError.lean` | Rounding-error propagation through the floating-point Newton step |
-| `InvSqrt/Rounding.lean`, `InvSqrt/Rounding/*.lean` | Round-to-nearest lemmas for `Float.Model`'s `mul`/`sub` (`Float.toRat_mul`, `Float.toRat_sub`): shift semantics, nearest-even rounding, value-level specs, `unpack ∘ pack`, lifting to `Float` |
+| `InvSqrt/Basic.lean` | The algorithm: magic constant, `rsqrtGuess`, `rsqrtNewton`, `rsqrt` |
+| `InvSqrt/Algebra/Cubic.lean` | Algebraic bounds on `(2^52 + 2q + r)(B − q)²` |
+| `InvSqrt/Analysis/RelApprox.lean` | Relative approximation `RelApprox δ a b` and its algebra |
+| `InvSqrt/Analysis/Newton.lean` | The Newton step: exact, perturbed, and with rounding errors |
+| `InvSqrt/Float/Model/Fields.lean` | Bit fields; `unpack`/`pack` on normal `binary64` patterns |
+| `InvSqrt/Float/ToRat.lean` | `Float.toRat`, the exact value of a float |
+| `InvSqrt/Float/Normal.lean` | `IsPosNormal`, `IsPosFinite`, values and magnitudes |
+| `InvSqrt/Float/Rounding/*.lean` | Round-to-nearest lemmas for `Float.Model`'s `mul`/`sub`, normal and subnormal results |
+| `InvSqrt/Float/Ops.lean` | One rounded operation as a `RelApprox` (`mul_spec`, `sub_spec`, `half_spec`) |
+| `InvSqrt/Guess.lean` | The bit hack: `Float.rsqrtGuess_spec` |
 | `InvSqrt/Rsqrt.lean` | End-to-end theorem `Float.rsqrt_spec` |
 | `Test.lean` | Axiom audits and concrete sanity checks |
 | `Main.lean` | Comparator executable |

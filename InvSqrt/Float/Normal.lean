@@ -13,7 +13,8 @@ with `m < 2^52` and `E ∈ [1, 2046]`, so `x.toRat = (2^52 + m) · 2^(E - 1075) 
 
 * `Float.isPosNormal_unpack`, `Float.isPosNormal_of_unpack`: `IsPosNormal` in terms of `unpack`.
 * `Float.toRat_of_isPosNormal`: the value in terms of the bit fields.
-* `Float.toRat_pos_of_isPosNormal`, `Float.toRat_ge_of_isPosNormal`, `Float.toRat_lt_of_isPosNormal`.
+* `Float.toRat_pos_of_isPosNormal`, `Float.toRat_ge_of_isPosNormal`,
+  `Float.toRat_lt_of_isPosNormal`: `0 < x.toRat`, `2⁻¹⁰²² ≤ x.toRat < 2¹⁰²⁴`.
 * `Float.isPosNormal_half`, `Float.toRat_half` (and `1.5`): the constants of the Newton step.
 -/
 

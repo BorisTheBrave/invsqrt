@@ -34,7 +34,8 @@ This file only re-exports the development, which is organised as follows:
 * `InvSqrt.Float.Rounding.Pack`: `unpack ∘ pack` on normal floats; `Float.Model.toRat_mul`,
   `Float.Model.toRat_sub`.
 * `InvSqrt.Float.Rounding.Lift`: `Float.toRat_mul`, `Float.toRat_sub`, `Float.isPosNormal_unpack`.
-* `InvSqrt.Float.Rounding.Subnormal`: rounding into the top subnormal binade `[2^(-1023), 2^(-1022))`;
+* `InvSqrt.Float.Rounding.Subnormal`: rounding into the top subnormal binade
+  `[2^(-1023), 2^(-1022))`;
   `Float.toRat_mul_subnormal`.
 
 ## Main results
