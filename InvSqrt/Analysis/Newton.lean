@@ -60,8 +60,9 @@ theorem newton_perturbed_bounds {t c : ℚ} (ht_lo : 233 / 250 ≤ t) (ht_hi : t
   obtain ⟨hc_lo, hc_hi⟩ := hc
   -- the perturbation `e = c - t/2` satisfies `|e| ≤ K := 5 eps · 107/200 ≈ 2.7 eps`
   set K : ℚ := 5 * eps * (107 / 200) with hK
-  have he_hi : c - t / 2 ≤ K := by unfold eps at *; nlinarith
-  have he_lo : -K ≤ c - t / 2 := by unfold eps at *; nlinarith
+  have hεt := mul_le_mul_of_nonneg_left ht_hi eps_nonneg
+  have he_hi : c - t / 2 ≤ K := by nlinarith
+  have he_lo : -K ≤ c - t / 2 := by nlinarith
   -- `t g₀ = t (3/2 - t/2) ∈ [0, 1.08]`
   have hg_nonneg : 0 ≤ t * (3 / 2 - t / 2) := by nlinarith
   have hg_le : t * (3 / 2 - t / 2) ≤ 108 / 100 := by nlinarith
@@ -79,10 +80,12 @@ theorem newton_perturbed_bounds {t c : ℚ} (ht_lo : 233 / 250 ≤ t) (ht_hi : t
         t * (c - t / 2) ^ 2 := by
     ring
   rw [hident]
-  have hK_num : K = 5 * (1 / 2 ^ 53) * (107 / 200) := by rw [hK, eps]
-  rw [hK_num] at hcross_hi hcross_lo hsq_le
-  unfold eps
-  constructor <;> nlinarith
+  -- `K² ≤ 3K / 1000` since `K ≤ 3/1000`
+  have hK0 : 0 ≤ K := by rw [hK]; have := eps_pos; linarith
+  have hK_le : K ≤ 3 / 1000 := by rw [hK]; linarith [eps_le]
+  have hK_sq : K ^ 2 ≤ 3 * K / 1000 := by nlinarith
+  rw [hK] at hcross_hi hcross_lo hsq_le hK_sq
+  constructor <;> nlinarith [eps_pos, eps_le]
 
 /-! ### The floating-point step
 
@@ -90,9 +93,6 @@ theorem newton_perturbed_bounds {t c : ℚ} (ht_lo : 233 / 250 ≤ t) (ht_hi : t
 `a = fl(x/2)`, `b = fl(a y)`, `c = fl(b y)`, `d = fl(3/2 - c)`, `y₁ = fl(y d)`.
 Each is a `RelApprox eps` of its exact value, except `a`, which may be subnormal and is allowed
 `2 eps`. -/
-
-theorem eps_nonneg : 0 ≤ eps := by norm_num [eps]
-theorem eps_le_one : eps ≤ 1 := by norm_num [eps]
 
 /-- **Error propagation through one floating-point Newton step.** -/
 theorem newton_float_bounds {x y a b c d y₁ : ℚ} (hx : 0 < x) (hy : 0 < y)
@@ -103,26 +103,27 @@ theorem newton_float_bounds {x y a b c d y₁ : ℚ} (hx : 0 < x) (hy : 0 < y)
     249 / 250 - 1 / 2 ^ 49 ≤ x * y₁ ^ 2 ∧ x * y₁ ^ 2 ≤ 1 + 1 / 2 ^ 49 := by
   have hε := eps_nonneg
   have hε1 := eps_le_one
+  have hε' := eps_le
+  have hε2 : eps * eps ≤ eps / 1000 := by nlinarith
   -- `c` approximates `t/2 = (x/2) y y` through three roundings
   have hc' : RelApprox (5 * eps) (x * y ^ 2 / 2) c := by
-    have h₁ := (ha.mul_const hy.le).trans hb (by positivity) (by norm_num [eps]) (by norm_num [eps])
-      hε hε1
-    have h₂ := (h₁.mul_const hy.le).trans hc (by positivity) (by norm_num [eps]) (by norm_num [eps])
-      hε hε1
-    exact (h₂.mono (by norm_num [eps]) (by positivity)).congr (by ring)
+    have h₁ := (ha.mul_const hy.le).trans hb (by positivity) (by linarith) (by linarith) hε hε1
+    have h₂ := (h₁.mul_const hy.le).trans hc (by positivity) (by nlinarith) (by nlinarith) hε hε1
+    exact (h₂.mono (by nlinarith) (by positivity)).congr (by ring)
   obtain ⟨hg_lo, hg_hi⟩ := newton_perturbed_bounds ht_lo ht_hi hc'
   -- `g = 3/2 - c ≥ 0`, and `y₁` approximates `y g` through two roundings
   have hg_nonneg : 0 ≤ 3 / 2 - c := by
-    have := hc'.hi; unfold eps at *; nlinarith
+    have := hc'.hi; nlinarith [mul_le_mul_of_nonneg_left ht_hi eps_nonneg]
   have hyg_nonneg : 0 ≤ y * (3 / 2 - c) := mul_nonneg hy.le hg_nonneg
   have hy₁' : RelApprox (eps + eps + eps * eps) (y * (3 / 2 - c)) y₁ :=
     (hd.const_mul hy.le).trans hy₁ hyg_nonneg hε hε1 hε hε1
   -- hence `x y₁²` approximates `t g²` within `5 eps`
   have hfinal : RelApprox (5 * eps) (x * y ^ 2 * (3 / 2 - c) ^ 2) (x * y₁ ^ 2) := by
-    have := (hy₁'.sq hyg_nonneg (by norm_num [eps]) (by norm_num [eps])).const_mul hx.le
-    exact (this.mono (by norm_num [eps]) (by positivity)).congr (by ring)
+    have := (hy₁'.sq hyg_nonneg (by positivity) (by nlinarith)).const_mul hx.le
+    exact (this.mono (by nlinarith) (by positivity)).congr (by ring)
   obtain ⟨hf_lo, hf_hi⟩ := hfinal
-  unfold eps at *
+  have h49 : (1 : ℚ) / 2 ^ 49 = 16 * eps := by norm_num [eps]
+  rw [h49]
   constructor <;> nlinarith
 
 end InvSqrt

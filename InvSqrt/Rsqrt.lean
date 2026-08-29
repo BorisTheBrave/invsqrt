@@ -78,39 +78,38 @@ theorem rsqrt_spec {x : Float} (hx : x.IsPosNormal) :
     249 / 250 - 1 / 2 ^ 49 ≤ x.toRat * (rsqrt x).toRat ^ 2 ∧
       x.toRat * (rsqrt x).toRat ^ 2 ≤ 1 + 1 / 2 ^ 49 := by
   rw [rsqrt_one]
-  -- the guess `y` and its bound `t = x y² ∈ [233/250, 107/100]`
-  obtain ⟨ht_lo, ht_hi⟩ := rsqrtGuess_spec hx
-  have hy := isPosNormal_rsqrtGuess hx
-  obtain ⟨⟨hxy_lo, hxy_hi⟩, hy_lo, hy_hi⟩ := rsqrtGuess_magnitude hx hy ht_lo ht_hi
+  -- The guess `y`: `t = x y² ∈ [233/250, 107/100]`, and the magnitudes of `y` and `x y`.
+  obtain ⟨t_lo, t_hi⟩ := rsqrtGuess_spec hx
+  have y_normal := isPosNormal_rsqrtGuess hx
+  obtain ⟨⟨xy_lo, xy_hi⟩, y_lo, y_hi⟩ := rsqrtGuess_magnitude hx y_normal t_lo t_hi
   generalize rsqrtGuess x = y at *
-  have hx_pos := toRat_pos_of_isPosNormal hx
-  have hy_pos := toRat_pos_of_isPosNormal hy
-  have hε := eps_nonneg
-  have hε1 := eps_le_one
-  -- Step 1: `a = 0.5 * x` (possibly subnormal), `a ≈ x/2`
-  obtain ⟨ha_fin, ha⟩ := half_spec hx
-  -- Step 2: `b = a * y`; `a y ≈ x y / 2 ∈ [2⁻¹⁰²¹, 2⁹⁹⁹]`
-  have hay := ha.mul_const hy_pos.le
-  obtain ⟨hb_norm, hb⟩ := mul_spec ha_fin hy
-    (by have := hay.lo; unfold eps at *; nlinarith) (by have := hay.hi; unfold eps at *; nlinarith)
-  -- Step 3: `c = b * y`; `b y ≈ t/2 ∈ [0.46, 0.54]`
-  have hby : RelApprox (4 * eps) (x.toRat * y.toRat ^ 2 / 2) ((0.5 * x * y).toRat * y.toRat) :=
-    (((hay.trans hb (by positivity) (by norm_num [eps]) (by norm_num [eps]) hε hε1).mul_const
-      hy_pos.le).mono (by norm_num [eps]) (by positivity)).congr (by ring)
-  obtain ⟨hc_norm, hc⟩ := mul_spec hb_norm.isPosFinite hy
-    (by have := hby.lo; unfold eps at *; nlinarith) (by have := hby.hi; unfold eps at *; nlinarith)
-  -- Step 4: `d = 1.5 - c`; `c ∈ [0.45, 0.55]`
-  have hc_lo : 45 / 100 ≤ (0.5 * x * y * y).toRat := by
-    have := hc.lo; have := hby.lo; unfold eps at *; nlinarith
-  have hc_hi : (0.5 * x * y * y).toRat ≤ 55 / 100 := by
-    have := hc.hi; have := hby.hi; unfold eps at *; nlinarith
-  obtain ⟨hd_norm, hd⟩ := sub_spec isPosNormal_threeHalves hc_norm
-    (by rw [toRat_threeHalves]; nlinarith) (by rw [toRat_threeHalves]; nlinarith)
-  rw [toRat_threeHalves] at hd
-  -- Step 5: `y₁ = y * d`; `y d ≈ y (3/2 - c) ∈ [2⁻¹⁰²¹, 2¹⁰⁰¹]`
-  have hyd := hd.const_mul hy_pos.le
-  obtain ⟨-, hy₁⟩ := mul_spec hy.isPosFinite hd_norm
-    (by have := hyd.lo; unfold eps at *; nlinarith) (by have := hyd.hi; unfold eps at *; nlinarith)
-  exact newton_float_bounds hx_pos hy_pos ht_lo ht_hi ha hb hc hd hy₁
+  have x_pos := toRat_pos_of_isPosNormal hx
+  have y_pos := toRat_pos_of_isPosNormal y_normal
+  have hε := eps_le
+  -- `a = 0.5 * x`:  `a ≈ x/2` (error `2ε`; `a` may be subnormal).
+  obtain ⟨a_finite, a_approx⟩ := half_spec hx
+  -- `b = a * y`:  `a y ≈ x y / 2 ∈ [2⁻¹⁰²¹, 2⁹⁹⁹]`.
+  have ay_approx := a_approx.mul_const y_pos.le
+  obtain ⟨b_normal, b_approx⟩ := mul_spec a_finite y_normal
+    (ay_approx.inNormalRange (by linarith) (by linarith) (by linarith))
+  -- `c = b * y`:  `b y ≈ t/2 ∈ [0.466, 0.535]`, so `c ∈ [0.45, 0.55]`.
+  have by_approx : RelApprox (4 * eps) (x.toRat * y.toRat ^ 2 / 2) ((0.5 * x * y).toRat * y.toRat) :=
+    (((ay_approx.trans b_approx (by positivity) (by linarith [eps_pos]) (by linarith)
+      eps_nonneg eps_le_one).mul_const y_pos.le).mono (by nlinarith [eps_pos]) (by positivity)).congr
+      (by ring)
+  obtain ⟨c_normal, c_approx⟩ := mul_spec b_normal.isPosFinite y_normal
+    (by_approx.inNormalRange (by linarith) (by linarith) (by linarith))
+  obtain ⟨by_lo, by_hi⟩ := by_approx.mem_Icc (lo := 233 / 500) (hi := 107 / 200) (by linarith)
+    (by linarith) (by linarith) (by norm_num)
+  obtain ⟨c_lo, c_hi⟩ := c_approx.mem_Icc (by linarith) by_lo by_hi (by norm_num)
+  -- `d = 1.5 - c`:  `3/2 - c ∈ [0.95, 1.05]`.
+  obtain ⟨d_normal, d_approx⟩ := sub_spec isPosNormal_threeHalves c_normal
+    ⟨by rw [toRat_threeHalves]; linarith, by rw [toRat_threeHalves]; linarith⟩
+  rw [toRat_threeHalves] at d_approx
+  -- `y₁ = y * d`:  `y (3/2 - c) ∈ [2⁻¹⁰²¹, 2¹⁰⁰¹]`.
+  have yd_approx := d_approx.const_mul y_pos.le
+  obtain ⟨-, y₁_approx⟩ := mul_spec y_normal.isPosFinite d_normal
+    (yd_approx.inNormalRange (by linarith) (by nlinarith) (by nlinarith))
+  exact newton_float_bounds x_pos y_pos t_lo t_hi a_approx b_approx c_approx d_approx y₁_approx
 
 end Float

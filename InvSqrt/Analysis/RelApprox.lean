@@ -21,12 +21,18 @@ without ever expanding products of `(1 ± δ)` factors by hand:
 * `RelApprox.mul`: multiply two approximations (`δ₁ + δ₂ + δ₁ δ₂`).
 * `RelApprox.sq`: square an approximation (`2 δ + δ²`).
 * `RelApprox.congr`: rewrite the exact value.
+* `RelApprox.mem_Icc`: an interval for the approximation from an interval for the exact value.
 -/
 
 namespace InvSqrt
 
-/-- The unit roundoff of `binary64`. -/
-abbrev eps : ℚ := 1 / 2 ^ 53
+/-- The unit roundoff of `binary64`. Proofs only use `0 < eps ≤ 1/1000`, never its value. -/
+def eps : ℚ := 1 / 2 ^ 53
+
+theorem eps_pos : 0 < eps := by norm_num [eps]
+theorem eps_nonneg : 0 ≤ eps := eps_pos.le
+theorem eps_le : eps ≤ 1 / 1000 := by norm_num [eps]
+theorem eps_le_one : eps ≤ 1 := by linarith [eps_le]
 
 /-- `b` approximates `a` to within relative error `δ`: `(1 - δ) a ≤ b ≤ (1 + δ) a`. -/
 structure RelApprox (δ a b : ℚ) : Prop where
@@ -54,6 +60,11 @@ theorem nonneg (h : RelApprox δ a b) (hδ : δ ≤ 1) (ha : 0 ≤ a) : 0 ≤ b 
 
 /-- Weakening the error bound. -/
 theorem mono (h : RelApprox δ₁ a b) (hδ : δ₁ ≤ δ₂) (ha : 0 ≤ a) : RelApprox δ₂ a b :=
+  ⟨le_trans (by nlinarith) h.lo, le_trans h.hi (by nlinarith)⟩
+
+/-- If `a ∈ [lo, hi]` and `δ ≤ 1/100`, then `b ∈ [0.99 lo, 1.01 hi]`. -/
+theorem mem_Icc {lo hi : ℚ} (h : RelApprox δ a b) (hδ : δ ≤ 1 / 100)
+    (hlo : lo ≤ a) (hhi : a ≤ hi) (hlo0 : 0 ≤ lo) : 99 / 100 * lo ≤ b ∧ b ≤ 101 / 100 * hi :=
   ⟨le_trans (by nlinarith) h.lo, le_trans h.hi (by nlinarith)⟩
 
 /-- Rewriting the exact value. -/

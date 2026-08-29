@@ -12,6 +12,7 @@ normal range yields a positive normal float that is a `RelApprox eps` of the exa
 
 ## Main results
 
+* `InNormalRange`, `RelApprox.inNormalRange`: the side condition of the rounding lemmas.
 * `Float.mul_spec`, `Float.sub_spec`.
 * `Float.half_spec`: `0.5 * x` for positive normal `x`, whose result may be subnormal
   (relative error `2 * eps`).
@@ -23,44 +24,54 @@ namespace Float
 
 open Float.Model Float.Model.UnpackedFloat InvSqrt
 
-/-- Membership of a positive rational in the normal range, in the form used by the rounding
-lemmas. -/
-theorem abs_mem_normalRange {q : ℚ} (h_lo : 1 / 2 ^ 1022 ≤ q) (h_hi : q < 2 ^ 1023) :
+/-- A positive rational in the normal range of `binary64`: `2⁻¹⁰²² ≤ q < 2¹⁰²³`. -/
+def InNormalRange (q : ℚ) : Prop := 1 / 2 ^ 1022 ≤ q ∧ q < 2 ^ 1023
+
+theorem InNormalRange.pos {q : ℚ} (h : InNormalRange q) : 0 < q :=
+  lt_of_lt_of_le (by positivity) h.1
+
+/-- An approximation (with `δ ≤ 1/100`) of a value in `[2⁻¹⁰²¹, 2¹⁰²²]` is in the normal range. -/
+theorem _root_.InvSqrt.RelApprox.inNormalRange {δ a b : ℚ} (h : RelApprox δ a b)
+    (hδ : δ ≤ 1 / 100) (ha_lo : 1 / 2 ^ 1021 ≤ a) (ha_hi : a ≤ 2 ^ 1022) : InNormalRange b := by
+  obtain ⟨h1, h2⟩ := h.mem_Icc hδ ha_lo ha_hi (by positivity)
+  exact ⟨by linarith, by linarith⟩
+
+/-- The normal range in the form used by the rounding lemmas. -/
+theorem InNormalRange.abs {q : ℚ} (h : InNormalRange q) :
     (2 : ℚ) ^ (-1022 : ℤ) ≤ q.abs ∧ q.abs < 2 ^ (1023 : ℤ) := by
-  have hq : 0 ≤ q := le_trans (by positivity) h_lo
-  rw [Rat.abs_of_nonneg hq]
+  rw [Rat.abs_of_nonneg h.pos.le]
   constructor
-  · simpa [zpow_neg, one_div] using h_lo
-  · simpa using h_hi
+  · simpa [zpow_neg, one_div] using h.1
+  · simpa using h.2
 
 /-- `RelApprox eps` from the rounding lemmas' `RelErr`, for positive exact values. -/
 theorem relApprox_of_relErr {q r : ℚ} (hq : 0 < q) (h : RelErr q r) : RelApprox eps q r := by
   obtain ⟨h1, h2⟩ := RelErr.of_pos hq h
-  exact ⟨by unfold eps; nlinarith, by unfold eps; nlinarith⟩
+  have : eps = 1 / 2 ^ 53 := rfl
+  exact ⟨by rw [this]; nlinarith, by rw [this]; nlinarith⟩
 
 /-- **Rounded multiplication.** If `a` is positive (possibly subnormal), `b` is positive normal,
 and the exact product lies in the normal range, then `a * b` is positive normal and a
 `RelApprox eps` of the exact product. -/
 theorem mul_spec {a b : Float} (ha : a.IsPosFinite) (hb : b.IsPosNormal)
-    (h_lo : 1 / 2 ^ 1022 ≤ a.toRat * b.toRat) (h_hi : a.toRat * b.toRat < 2 ^ 1023) :
+    (h : InNormalRange (a.toRat * b.toRat)) :
     (a * b).IsPosNormal ∧ RelApprox eps (a.toRat * b.toRat) (a * b).toRat := by
-  obtain ⟨hr_lo, hr_hi⟩ := abs_mem_normalRange h_lo h_hi
+  obtain ⟨hr_lo, hr_hi⟩ := h.abs
   obtain ⟨m₁, e₁, h₁, ha⟩ := ha
-  obtain ⟨m, e, h, hu, hR, hr⟩ := toRat_mul ha (isPosNormal_unpack hb)
+  obtain ⟨m, e, h', hu, hR, hr⟩ := toRat_mul ha (isPosNormal_unpack hb)
     (le_trans (Nat.le_add_right _ _) (Nat.le_mul_of_pos_left _ h₁)) hr_lo hr_hi
-  refine ⟨isPosNormal_of_unpack hu hR.mant_lo hR.mant_hi, ?_⟩
-  exact relApprox_of_relErr (lt_of_lt_of_le (by positivity) h_lo) hr
+  exact ⟨isPosNormal_of_unpack hu hR.mant_lo hR.mant_hi, relApprox_of_relErr h.pos hr⟩
 
 /-- **Rounded subtraction.** If `a, b` are positive normal and the exact difference is positive
 and in the normal range, then `a - b` is positive normal and a `RelApprox eps` of the exact
 difference. -/
 theorem sub_spec {a b : Float} (ha : a.IsPosNormal) (hb : b.IsPosNormal)
-    (h_lo : 1 / 2 ^ 1022 ≤ a.toRat - b.toRat) (h_hi : a.toRat - b.toRat < 2 ^ 1023) :
+    (h : InNormalRange (a.toRat - b.toRat)) :
     (a - b).IsPosNormal ∧ RelApprox eps (a.toRat - b.toRat) (a - b).toRat := by
-  obtain ⟨hr_lo, hr_hi⟩ := abs_mem_normalRange h_lo h_hi
-  obtain ⟨s, m, e, h, hu, hR, hr⟩ :=
+  obtain ⟨hr_lo, hr_hi⟩ := h.abs
+  obtain ⟨s, m, e, h', hu, hR, hr⟩ :=
     toRat_sub (isPosNormal_unpack ha) (isPosNormal_unpack hb) hr_lo hr_hi
-  have hpos : 0 < a.toRat - b.toRat := lt_of_lt_of_le (by positivity) h_lo
+  have hpos : 0 < a.toRat - b.toRat := h.pos
   -- the result is positive, so its sign is `positive`
   have hs : s = .positive := by
     obtain ⟨-, h2⟩ := RelErr.of_pos hpos hr
@@ -86,9 +97,9 @@ theorem half_spec {x : Float} (hx : x.IsPosNormal) :
   rcases le_or_gt (1 / 2 ^ 1021) x.toRat with h_normal | h_bottom
   · -- `x ≥ 2⁻¹⁰²¹`: the product `x/2` is normal
     obtain ⟨h_norm, h⟩ := mul_spec isPosNormal_half.isPosFinite hx
-      (by rw [toRat_half]; linarith) (by rw [toRat_half]; nlinarith [toRat_lt_of_isPosNormal hx])
+      ⟨by rw [toRat_half]; linarith, by rw [toRat_half]; nlinarith [toRat_lt_of_isPosNormal hx]⟩
     rw [toRat_half, one_div_mul_eq_div] at h
-    exact ⟨h_norm.isPosFinite, h.mono (by norm_num [eps]) (by positivity)⟩
+    exact ⟨h_norm.isPosFinite, h.mono (by linarith [eps_pos]) (by positivity)⟩
   · -- `x ∈ [2⁻¹⁰²², 2⁻¹⁰²¹)`: the product `x/2 ∈ [2⁻¹⁰²³, 2⁻¹⁰²²)` is subnormal
     have hprod_pos : 0 < (0.5 : Float).toRat * x.toRat := by rw [toRat_half]; positivity
     obtain ⟨m, e, h, hu, -, -, -, -, herr⟩ := toRat_mul_subnormal
@@ -103,6 +114,7 @@ theorem half_spec {x : Float} (hx : x.IsPosNormal) :
     have habs : |(0.5 * x).toRat - x.toRat / 2| ≤ x.toRat / 2 / 2 ^ 52 := by
       rw [le_div_iff₀ (by norm_num)]; linarith
     obtain ⟨h1, h2⟩ := abs_le.mp habs
-    exact ⟨by unfold eps; linarith, by unfold eps; linarith⟩
+    have : eps = 1 / 2 ^ 53 := rfl
+    exact ⟨by rw [this]; linarith, by rw [this]; linarith⟩
 
 end Float
