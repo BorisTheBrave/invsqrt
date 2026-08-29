@@ -12,11 +12,11 @@ predicates:
 
 ## Main results
 
-* `RelErr.of_pos`: for `x > 0`, `RelErr x y` is the pair of linear bounds
-  `2^53 (y - x) ≤ x` and `2^53 (x - y) ≤ x`.
+* `relErr_iff`, `RelErr.of_pos`: `RelErr x y` is the pair of linear bounds
+  `2^53 (y - x) ≤ |x|` and `2^53 (x - y) ≤ |x|`.
 * `RoundedNormal.relErr`, `RoundedNormal.relErr_apply`: `RoundedNormal` implies `RelErr`, also
   after applying a common sign to `x` and `m' · 2^e'`.
-* `abs_apply_mul`, `abs_toRat_finite`: `|(±n) · A| = n · A`.
+* `abs_apply_mul`: `|(±n) · A| = n · A`.
 -/
 
 namespace Float.Model.UnpackedFloat
@@ -26,13 +26,21 @@ namespace Float.Model.UnpackedFloat
 /-- `m' · 2^e'` is a normal `binary64` value that is the round-to-nearest of the positive
 rational `x`: half-an-ulp absolute error (`ulp_*`) and `2^(-53)` relative error (`err_*`). -/
 structure RoundedNormal (x : Rat) (m' : Nat) (e' : Int) : Prop where
+  /-- The mantissa has 53 bits. -/
   mant_lo : 2 ^ 52 ≤ m'
+  /-- The mantissa has 53 bits. -/
   mant_hi : m' < 2 ^ 53
+  /-- The exponent is at least the minimal exponent. -/
   exp_lo : -1074 ≤ e'
+  /-- The exponent is at most the maximal exponent `1023 - 52`. -/
   exp_hi : e' ≤ 971
+  /-- Upper relative error bound. -/
   err_le : 2 ^ 53 * ((m' : Rat) * 2 ^ e' - x) ≤ x
+  /-- Lower relative error bound. -/
   err_ge : 2 ^ 53 * (x - (m' : Rat) * 2 ^ e') ≤ x
+  /-- Upper half-ulp bound. -/
   ulp_le : 2 * ((m' : Rat) * 2 ^ e' - x) ≤ 2 ^ e'
+  /-- Lower half-ulp bound. -/
   ulp_ge : 2 * (x - (m' : Rat) * 2 ^ e') ≤ 2 ^ e'
 
 /-! ### `RelErr` -/
@@ -40,39 +48,25 @@ structure RoundedNormal (x : Rat) (m' : Nat) (e' : Int) : Prop where
 /-- `y` approximates `x` with relative error at most `2^(-53)`: `|y - x| ≤ 2^(-53) · |x|`. -/
 def RelErr (x y : Rat) : Prop := 2 ^ 53 * (y - x).abs ≤ x.abs
 
-/-- The upper linear bound contained in `RelErr`. -/
-theorem RelErr.le {x y : Rat} (h : RelErr x y) : 2 ^ 53 * (y - x) ≤ x.abs := by
-  rw [RelErr, ratAbs_eq_abs, ratAbs_eq_abs] at h
-  rw [ratAbs_eq_abs]
-  linarith [le_abs_self (y - x)]
-
-/-- The lower linear bound contained in `RelErr`. -/
-theorem RelErr.ge {x y : Rat} (h : RelErr x y) : 2 ^ 53 * (x - y) ≤ x.abs := by
-  rw [RelErr, ratAbs_eq_abs, ratAbs_eq_abs] at h
-  rw [ratAbs_eq_abs]
-  linarith [neg_abs_le (y - x)]
-
-/-- `RelErr` from its two linear bounds. -/
-theorem RelErr.of_le_of_ge {x y : Rat} (hle : 2 ^ 53 * (y - x) ≤ x.abs)
-    (hge : 2 ^ 53 * (x - y) ≤ x.abs) : RelErr x y := by
+/-- `RelErr` as a pair of linear bounds. -/
+theorem relErr_iff {x y : Rat} : RelErr x y ↔ 2 ^ 53 * (y - x) ≤ |x| ∧ 2 ^ 53 * (x - y) ≤ |x| := by
   rw [RelErr, ratAbs_eq_abs, ratAbs_eq_abs]
-  rw [ratAbs_eq_abs] at hle hge
-  rcases abs_cases (y - x) with ⟨habs, _⟩ | ⟨habs, _⟩ <;> rw [habs] <;> linarith
+  constructor
+  · intro h
+    exact ⟨by linarith [le_abs_self (y - x)], by linarith [neg_abs_le (y - x)]⟩
+  · rintro ⟨hle, hge⟩
+    rcases abs_cases (y - x) with ⟨habs, -⟩ | ⟨habs, -⟩ <;> rw [habs] <;> linarith
 
 /-- For positive `x`, `RelErr x y` is the pair of linear bounds
 `x(1 - 2^-53) ≤ y ≤ x(1 + 2^-53)`. -/
 theorem RelErr.of_pos {x y : Rat} (hx : 0 < x) (h : RelErr x y) :
     2 ^ 53 * (y - x) ≤ x ∧ 2 ^ 53 * (x - y) ≤ x := by
-  have hle := h.le
-  have hge := h.ge
-  rw [Rat.abs_of_nonneg hx.le] at hle hge
-  exact ⟨hle, hge⟩
+  rwa [relErr_iff, abs_of_pos hx] at h
 
 /-- `RelErr` is invariant under negating both values. -/
 theorem RelErr.neg {x y : Rat} (h : RelErr x y) : RelErr (-x) (-y) := by
   unfold RelErr at *
-  rw [show -y - -x = -(y - x) by ring, Rat.abs_neg, Rat.abs_neg]
-  exact h
+  rwa [show -y - -x = -(y - x) by ring, Rat.abs_neg, Rat.abs_neg]
 
 /-- A `RoundedNormal` approximation has relative error `2^(-53)`. -/
 theorem RoundedNormal.relErr {x : Rat} {m' : Nat} {e' : Int} (h : RoundedNormal x m' e') :
@@ -80,19 +74,10 @@ theorem RoundedNormal.relErr {x : Rat} {m' : Nat} {e' : Int} (h : RoundedNormal 
   have hy_nonneg : (0 : Rat) ≤ (m' : Rat) * 2 ^ e' := by positivity
   -- `x ≥ 0` follows from `err_le`: `2^53 (m' · 2^e') ≤ (2^53 + 1) x`
   have hx_nonneg : 0 ≤ x := by linarith [h.err_le]
-  exact RelErr.of_le_of_ge (by rw [Rat.abs_of_nonneg hx_nonneg]; exact h.err_le)
-    (by rw [Rat.abs_of_nonneg hx_nonneg]; exact h.err_ge)
+  rw [relErr_iff, abs_of_nonneg hx_nonneg]
+  exact ⟨h.err_le, h.err_ge⟩
 
 /-! ### Signs -/
-
-/-- Multiplication table of `Sign`. -/
-@[simp] theorem Sign.neg_mul_neg : Sign.negative * Sign.negative = .positive := rfl
-/-- Multiplication table of `Sign`. -/
-@[simp] theorem Sign.neg_mul_pos : Sign.negative * Sign.positive = .negative := rfl
-/-- Multiplication table of `Sign`. -/
-@[simp] theorem Sign.pos_mul_neg : Sign.positive * Sign.negative = .negative := rfl
-/-- Multiplication table of `Sign`. -/
-@[simp] theorem Sign.pos_mul_pos : Sign.positive * Sign.positive = .positive := rfl
 
 /-- The sign as a rational `±1`. -/
 def Sign.toRat : Sign → Rat
@@ -113,11 +98,6 @@ theorem abs_apply_mul (s : Sign) (n : Nat) {A : Rat} (hA : 0 < A) :
     (((s.apply n : Int) : Rat) * A).abs = (n : Rat) * A := by
   rw [ratAbs_eq_abs, intCast_sign_apply, abs_mul, abs_mul, abs_of_pos hA]
   cases s <;> simp [Sign.toRat]
-
-/-- The absolute value of a finite float is `m · 2^e`. -/
-theorem abs_toRat_finite (s : Sign) (m : Nat) (e : Int) (h : 0 < m) :
-    (toRat (.finite s m e h)).abs = (m : Rat) * 2 ^ e := by
-  rw [toRat_finite]; exact abs_apply_mul s m (two_zpow_pos e)
 
 /-- Applying a sign to both the exact value and the rounded value preserves the relative error. -/
 theorem RoundedNormal.relErr_apply {M : Nat} {e : Int} {m' : Nat} {e' : Int}

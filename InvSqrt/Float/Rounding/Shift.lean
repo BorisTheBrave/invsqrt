@@ -11,8 +11,8 @@ This file characterizes both steps arithmetically, in terms of `m / 2^k` and `m 
 ## Main results
 
 * `shiftSpec_shiftRight`: `⟨m, false, false⟩ >>> k` satisfies `ShiftSpec m k`.
-* `roundedMantissa_spec`: the rounded mantissa `r` is `m / 2^k` or `m / 2^k + 1`, and
-  `|r · 2^k - m| ≤ 2^k / 2` (as `2 · (r · 2^k) ≤ 2m + 2^k` and `2m ≤ 2 · (r · 2^k) + 2^k`).
+* `roundedMantissa_spec`: the rounded mantissa `r` satisfies `IsNearest m k r`: it is `m / 2^k`
+  or `m / 2^k + 1`, and `|r · 2^k - m| ≤ 2^k / 2`.
 -/
 
 namespace Float.Model.UnpackedFloat
@@ -23,9 +23,22 @@ open ExtendedMantissa
 whether the dropped part `m % 2^k` is at least half of `2^k`, and the sticky bit says whether
 it is nonzero and not exactly half. -/
 structure ShiftSpec (m k : Nat) (em : ExtendedMantissa) : Prop where
+  /-- The remaining mantissa. -/
   mantissa : em.mantissa = m / 2 ^ k
+  /-- The round bit. -/
   round : em.roundBit = true ↔ 2 ^ k ≤ 2 * (m % 2 ^ k)
+  /-- The sticky bit. -/
   sticky : em.stickyBit = true ↔ (m % 2 ^ k ≠ 0 ∧ 2 * (m % 2 ^ k) ≠ 2 ^ k)
+
+/-- `r` is a nearest integer to `m / 2^k`: it is `m / 2^k` or `m / 2^k + 1`, and
+`|r · 2^k - m| ≤ 2^k / 2` (stated as `2 · (r · 2^k) ≤ 2m + 2^k` and `2m ≤ 2 · (r · 2^k) + 2^k`). -/
+structure IsNearest (m k r : Nat) : Prop where
+  /-- `r` is the quotient, possibly rounded up. -/
+  eq_or_eq : r = m / 2 ^ k ∨ r = m / 2 ^ k + 1
+  /-- Upper half-unit bound. -/
+  err_le : 2 * (r * 2 ^ k) ≤ 2 * m + 2 ^ k
+  /-- Lower half-unit bound. -/
+  err_ge : 2 * m ≤ 2 * (r * 2 ^ k) + 2 ^ k
 
 /-- `>>> (k + 1)` is one more `shiftRightOne` after `>>> k`. -/
 theorem shiftRight_succ (em : ExtendedMantissa) (k : Nat) :
@@ -59,12 +72,12 @@ theorem shiftSpec_shiftRight (m k : Nat) :
     · simp only [shiftRightOne, hmant, hround, hsticky, Bool.or_eq_true, ne_eq, hmod]
       rcases hbit with hbit | hbit <;> simp [hbit] <;> omega
 
-/-- The rounded mantissa is the nearest integer to `m / 2^k` (ties to even): it is `m / 2^k`
-or `m / 2^k + 1`, and it is within half a unit, i.e. `|r · 2^k - m| ≤ 2^k / 2`. -/
+/-- The rounded mantissa is a nearest integer to `m / 2^k` (ties to even). -/
 theorem roundedMantissa_spec {m k : Nat} {em : ExtendedMantissa} (h : ShiftSpec m k em) :
-    (em.roundedMantissa = m / 2 ^ k ∨ em.roundedMantissa = m / 2 ^ k + 1) ∧
-    2 * (em.roundedMantissa * 2 ^ k) ≤ 2 * m + 2 ^ k ∧
-    2 * m ≤ 2 * (em.roundedMantissa * 2 ^ k) + 2 ^ k := by
+    IsNearest m k em.roundedMantissa := by
+  suffices H : (em.roundedMantissa = m / 2 ^ k ∨ em.roundedMantissa = m / 2 ^ k + 1) ∧
+      2 * (em.roundedMantissa * 2 ^ k) ≤ 2 * m + 2 ^ k ∧
+      2 * m ≤ 2 * (em.roundedMantissa * 2 ^ k) + 2 ^ k from ⟨H.1, H.2.1, H.2.2⟩
   obtain ⟨hmant, hround, hsticky⟩ := h
   have hpow_pos : 0 < 2 ^ k := Nat.two_pow_pos k
   have hdiv_mod : m / 2 ^ k * 2 ^ k + m % 2 ^ k = m := Nat.div_add_mod' m (2 ^ k)

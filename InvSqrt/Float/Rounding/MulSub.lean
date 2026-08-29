@@ -44,10 +44,8 @@ theorem mul_finite_spec {s₁ s₂ : Sign} {m₁ m₂ : Nat} {e₁ e₂ : Int} {
       RoundedNormal (toRat (.finite s₁ m₁ e₁ h₁) * toRat (.finite s₂ m₂ e₂ h₂)).abs m' e' ∧
       RelErr (toRat (.finite s₁ m₁ e₁ h₁) * toRat (.finite s₂ m₂ e₂ h₂))
         (toRat (.finite (s₁ * s₂) m' e' h)) := by
-  rw [toRat_finite_mul] at *
-  have habs : ((((s₁ * s₂).apply (m₁ * m₂ : Nat) : Int) : Rat) * 2 ^ (e₁ + e₂)).abs =
-      ((m₁ * m₂ : Nat) : Rat) * 2 ^ (e₁ + e₂) := abs_apply_mul _ _ (two_zpow_pos _)
-  rw [habs] at hlo hhi ⊢
+  rw [toRat_finite_mul, abs_apply_mul _ _ (two_zpow_pos _)] at *
+  rw [mul_finite_eq]
   obtain ⟨m', e', h, hres, hrn⟩ :=
     roundWithAccuracy_value_spec (s₁ * s₂) (m₁ * m₂) (e₁ + e₂) hm hlo hhi
   exact ⟨m', e', h, hres, hrn, by rw [toRat_finite]; exact hrn.relErr_apply _⟩
