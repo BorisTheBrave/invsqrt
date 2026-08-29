@@ -93,13 +93,13 @@ theorem unpack_sub (a b : Float.Model) :
 /-- `Float.Model.toRat` is `toRat` of the unpacked float. -/
 theorem toRat_eq (a : Float.Model) : a.toRat = a.unpack.toRat := rfl
 
-/-- Rounding-error specification of `Float.Model` multiplication: if `a` and `b` are normal and
-the exact product lies in the normal range, then `a * b` is normal and is within relative error
-`2^(-53)` of the exact product. -/
+/-- Rounding-error specification of `Float.Model` multiplication: if `a` and `b` are finite, the
+exact product has a mantissa of at least 53 bits and lies in the normal range, then `a * b` is
+normal and is within relative error `2^(-53)` of the exact product. -/
 theorem toRat_mul {a b : Float.Model} {s₁ s₂ : Sign} {m₁ m₂ : Nat} {e₁ e₂ : Int}
     {h₁ : 0 < m₁} {h₂ : 0 < m₂}
     (ha : a.unpack = .finite s₁ m₁ e₁ h₁) (hb : b.unpack = .finite s₂ m₂ e₂ h₂)
-    (hm₁ : 2 ^ 52 ≤ m₁)
+    (hm : 2 ^ 52 ≤ m₁ * m₂)
     (hlo : (2 : Rat) ^ (-1022 : Int) ≤ (a.toRat * b.toRat).abs)
     (hhi : (a.toRat * b.toRat).abs < 2 ^ (1023 : Int)) :
     ∃ (m' : Nat) (e' : Int) (h : 0 < m'),
@@ -107,7 +107,7 @@ theorem toRat_mul {a b : Float.Model} {s₁ s₂ : Sign} {m₁ m₂ : Nat} {e₁
       RoundedNormal (a.toRat * b.toRat).abs m' e' ∧
       RelErr (a.toRat * b.toRat) (a * b).toRat := by
   rw [toRat_eq, toRat_eq, ha, hb] at hlo hhi ⊢
-  obtain ⟨m', e', h, hres, hrn, hrel⟩ := mul_finite_spec hm₁ hlo hhi
+  obtain ⟨m', e', h, hres, hrn, hrel⟩ := mul_finite_spec hm hlo hhi
   have hu : (a * b).unpack = .finite (s₁ * s₂) m' e' h := by
     rw [unpack_mul, ha, hb, hres]; exact unpack_pack_of_roundedNormal hrn
   exact ⟨m', e', h, hu, hrn, by rw [toRat_eq, hu]; exact hrel⟩

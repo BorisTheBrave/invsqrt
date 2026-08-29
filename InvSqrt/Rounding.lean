@@ -6,6 +6,7 @@ import InvSqrt.Rounding.ValueSpec
 import InvSqrt.Rounding.MulSub
 import InvSqrt.Rounding.Pack
 import InvSqrt.Rounding.Lift
+import InvSqrt.Rounding.Subnormal
 
 /-!
 # Rounding-error bounds for the `binary64` model
@@ -33,6 +34,8 @@ This file only re-exports the development, which is organised as follows:
 * `InvSqrt.Rounding.Pack`: `unpack ∘ pack` on normal floats; `Float.Model.toRat_mul`,
   `Float.Model.toRat_sub`.
 * `InvSqrt.Rounding.Lift`: `Float.toRat_mul`, `Float.toRat_sub`, `Float.isPosNormal_unpack`.
+* `InvSqrt.Rounding.Subnormal`: rounding into the top subnormal binade `[2^(-1023), 2^(-1022))`;
+  `Float.toRat_mul_subnormal`.
 
 ## Main results
 
@@ -40,4 +43,7 @@ This file only re-exports the development, which is organised as follows:
   exact result lies in the normal range, the `Float` result is normal, its value satisfies
   `RoundedNormal`, and it is within relative error `2^(-53)` (`RelErr`) of the exact result.
 * `Float.isPosNormal_unpack`: the unpacked form of a positive normal `Float`.
+* `Float.toRat_mul_subnormal`: if the exact product lies in `[2^(-1023), 2^(-1022))`, the
+  `Float` result is `m' · 2^(-1074)` with `2^51 ≤ m' ≤ 2^52`, within half a subnormal ulp
+  `2^(-1075)` of the exact product (hence within relative error `2^(-52)`).
 -/

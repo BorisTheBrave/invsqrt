@@ -47,8 +47,8 @@ the floating-point semantics come entirely from core Lean's `Float.Model`.
 
 * **`InvSqrt.newton_float_bounds`** — error propagation through the *floating-point* Newton
   step: if each of the five rounded operations in `rsqrtNewton` (`x/2`, `·y`, `·y`, `3/2 − ·`,
-  `y·`) is within relative error `ε = 2⁻⁵³` of its exact value, then
-  `249/250 − 2⁻⁵⁰ ≤ x · y₁² ≤ 1 + 2⁻⁵⁰`.
+  `y·`) is within relative error `ε = 2⁻⁵³` of its exact value (`2ε` for the possibly subnormal
+  `x/2`), then `249/250 − 2⁻⁴⁹ ≤ x · y₁² ≤ 1 + 2⁻⁴⁹`.
 
 * **`Float.toRat_mul`, `Float.toRat_sub`** (`InvSqrt/Rounding.lean`) — round-to-nearest lemmas
   for `Float`'s `*` and `-` derived from the `Float.Model` definitions: when the exact result lies
@@ -56,20 +56,22 @@ the floating-point semantics come entirely from core Lean's `Float.Model`.
   error `2⁻⁵³` (and within half an ulp) of the exact value.
 
 * **`Float.rsqrt_spec`** — the end-to-end theorem about the actual floating-point program: for
-  every positive normal `x ≥ 2⁻¹⁰²¹`,
+  every positive normal `x`,
 
   ```
-  249/250 − 2⁻⁵⁰ ≤ x.toRat * (Float.rsqrt x).toRat ^ 2 ≤ 1 + 2⁻⁵⁰
+  249/250 − 2⁻⁴⁹ ≤ x.toRat * (Float.rsqrt x).toRat ^ 2 ≤ 1 + 2⁻⁴⁹
   ```
 
   i.e. `|rsqrt x · √x − 1| < 0.002` for the default one-Newton-step `rsqrt`, rounding errors
-  included. (The restriction `x ≥ 2⁻¹⁰²¹` excludes only the bottom binade of normal numbers,
-  where the intermediate `0.5 * x` is subnormal.)
+  included. (For `x` in the bottom binade of normal numbers the intermediate `0.5 * x` is
+  subnormal and may round with relative error `2⁻⁵²`; this is covered by a separate rounding
+  lemma for subnormal results.)
 
 ### What is *not* proven
 
-* Behaviour on subnormal, zero, negative, infinite or `NaN` inputs (the trick is not meant for
-  them), and on `x ∈ [2⁻¹⁰²², 2⁻¹⁰²¹)`.
+* Behaviour on subnormal, zero, negative, infinite or `NaN` inputs. The trick is not meant for
+  them: on subnormal inputs the bit pattern is no longer an approximate `log₂ x` and the guess is
+  `≈ 1.43·2⁵¹¹` regardless of `x`, so the relative error approaches −100% as `x → 0`.
 * Bounds for two or more Newton steps (`rsqrt x n` with `n ≥ 2`); the same technique applies.
 
 ## Proof outline

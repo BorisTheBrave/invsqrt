@@ -95,5 +95,5 @@ def main (args : List String) : IO UInt32 := do
   IO.println s!"exact rational bound 233/250 ≤ x·y₀² ≤ 107/100 on structured inputs: \
     {if allOk then "ok" else "FAILED"}"
   IO.println "proven (Float.rsqrtGuess_spec): |y₀·√x - 1| < 0.035 for all positive normal x"
-  IO.println "proven (Float.rsqrt_spec): |rsqrt x·√x - 1| < 0.002 for positive normal x ≥ 2^-1021"
+  IO.println "proven (Float.rsqrt_spec): |rsqrt x·√x - 1| < 0.002 for all positive normal x"
   return if allOk then 0 else 1

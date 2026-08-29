@@ -31,10 +31,11 @@ theorem toRat_finite_mul (s₁ s₂ : Sign) (m₁ m₂ : Nat) (e₁ e₂ : Int) 
     intCast_sign_apply, Sign.toRat_mul]
   push_cast; ring
 
-/-- Specification of `mul` on normal finite `binary64` floats whose exact product lies in the
-normal range: the result is a normal finite float within relative error `2^(-53)`. -/
+/-- Specification of `mul` on finite `binary64` floats whose exact product has a mantissa of at
+least 53 bits and lies in the normal range: the result is a normal finite float within relative
+error `2^(-53)`. -/
 theorem mul_finite_spec {s₁ s₂ : Sign} {m₁ m₂ : Nat} {e₁ e₂ : Int} {h₁ : 0 < m₁} {h₂ : 0 < m₂}
-    (hm₁_lo : 2 ^ 52 ≤ m₁)
+    (hm : 2 ^ 52 ≤ m₁ * m₂)
     (hlo : (2 : Rat) ^ (-1022 : Int) ≤
       (toRat (.finite s₁ m₁ e₁ h₁) * toRat (.finite s₂ m₂ e₂ h₂)).abs)
     (hhi : (toRat (.finite s₁ m₁ e₁ h₁) * toRat (.finite s₂ m₂ e₂ h₂)).abs < 2 ^ (1023 : Int)) :
@@ -47,9 +48,8 @@ theorem mul_finite_spec {s₁ s₂ : Sign} {m₁ m₂ : Nat} {e₁ e₂ : Int} {
   have habs : ((((s₁ * s₂).apply (m₁ * m₂ : Nat) : Int) : Rat) * 2 ^ (e₁ + e₂)).abs =
       ((m₁ * m₂ : Nat) : Rat) * 2 ^ (e₁ + e₂) := abs_apply_mul _ _ (two_zpow_pos _)
   rw [habs] at hlo hhi ⊢
-  have hM_lo : 2 ^ 52 ≤ m₁ * m₂ := le_trans hm₁_lo (Nat.le_mul_of_pos_right _ h₂)
   obtain ⟨m', e', h, hres, hrn⟩ :=
-    roundWithAccuracy_value_spec (s₁ * s₂) (m₁ * m₂) (e₁ + e₂) hM_lo hlo hhi
+    roundWithAccuracy_value_spec (s₁ * s₂) (m₁ * m₂) (e₁ + e₂) hm hlo hhi
   exact ⟨m', e', h, hres, hrn, by rw [toRat_finite]; exact hrn.relErr_apply _⟩
 
 /-! ### `sub` -/
