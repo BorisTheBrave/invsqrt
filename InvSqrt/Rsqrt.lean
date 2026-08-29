@@ -73,30 +73,30 @@ theorem magnitude_of_bounds {x y : Float} (hx : x.IsPosNormal) (hy : y.IsPosNorm
     nlinarith
 
 /-- **One floating-point Newton step.** If `y` is positive normal with `x y² ∈ [233/250, 107/100]`,
-then `rsqrtNewton x y = y * (1.5 - 0.5 * x * y * y)` is positive normal and approximates the exact
-step `y (3/2 - x y² / 2)` to within `5 ε`, tracking the accuracy of each floating-point operation
-against its ideal rational value. -/
+then `rsqrtNewton x y = y * (1.5 - 0.5 * x * y * y)` is positive normal and
+`(rsqrtNewton x y).toRat ≈[5 ε] y (3/2 - x y² / 2)`, the exact Newton step; each floating-point
+operation is tracked against its ideal rational value. -/
 theorem rsqrtNewton_spec {x y : Float} (x_normal : x.IsPosNormal) (y_normal : y.IsPosNormal)
     (xyy_lo : 233 / 250 ≤ x.toRat * y.toRat ^ 2) (xyy_hi : x.toRat * y.toRat ^ 2 ≤ 107 / 100) :
     (rsqrtNewton x y).IsPosNormal ∧
-      RelApprox (5 * eps) (y.toRat * (3 / 2 - x.toRat * y.toRat ^ 2 / 2))
-        (rsqrtNewton x y).toRat := by
+      (rsqrtNewton x y).toRat ≈[5 * eps] y.toRat * (3 / 2 - x.toRat * y.toRat ^ 2 / 2) := by
   obtain ⟨⟨xy_lo, xy_hi⟩, y_lo, y_hi⟩ := magnitude_of_bounds x_normal y_normal xyy_lo xyy_hi
   have x_pos := x_normal.toRat_pos
   have y_pos := y_normal.toRat_pos
   have y_approx := y.relApprox_self
   unfold rsqrtNewton
-  -- `a = 0.5 * x`:  `a ≈ x/2` (`a` may be subnormal).
+  -- `a = 0.5 * x`:  `a ≈ x/2` (error `2ε`).
   obtain ⟨a_finite, a_approx⟩ := half_spec x_normal
-  -- `b = a * y`:  `b ≈  x/ 2 · y`.
+  -- `b = a * y`:  `b ≈ x/2 · y` (error `3ε + O(ε²)`).
   obtain ⟨b_normal, b_approx⟩ := mul_approx a_finite y_normal a_approx y_approx
-  -- `c = b * y`:  `c ≈ x / 2 · y · y ∈ [0.466, 0.535]` (from xyy_lo/hi).
+  -- `c = b * y`:  `c ≈ x/2 · y · y`, an ideal value in `[0.466, 0.535]` (from xyy_lo/hi) (error `4ε + O(ε²)`)
   obtain ⟨c_normal, c_approx⟩ := mul_approx b_normal.isPosFinite y_normal b_approx y_approx
-  -- `d = 1.5 - c`:  `d ≈ 3/2 - x / 2 · y · y`
-  -- the subtraction is well conditioned since `x / 2 · y · y ≤ 0.535`.
+  -- `d = 1.5 - c`:  `d ≈ 3/2 - x/2 · y · y`;
+  -- the subtraction is well conditioned since `x/2 · y · y ≤ 0.535` (conditioning `≈ 0.55`). (error `3.3ε + O(ε²)`)
   obtain ⟨d_normal, d_approx⟩ := sub_const_approx (u := 107 / 200) isPosNormal_threeHalves c_normal
     toRat_threeHalves c_approx (by linarith)
-  -- `y₁ = y * d`:  `y₁ ≈ y (3/2 - x / 2 · y · y) = yd`.
+  ring_nf at d_approx
+  -- `y₁ = y * d`:  `y₁ ≈ y (3/2 - x/2 · y · y) = yd`.
   -- yd is the ideal value of the Newton iteration (full rational precision)
   -- and y₁ the float computed value.
   have yd_lo : 1 / 2 ^ 1021 ≤ y.toRat * (3 / 2 - x.toRat / 2 * y.toRat * y.toRat) := by
@@ -121,7 +121,7 @@ theorem rsqrt_spec {x : Float} (x_normal : x.IsPosNormal) :
   obtain ⟨xyy_lo, xyy_hi⟩ := rsqrtGuess_spec x_normal
   have y_normal := isPosNormal_rsqrtGuess x_normal
   generalize rsqrtGuess x = y at *
-  -- One Newton step: `y₁ ≈ yd` within `5 ε`, where `yd` is the ideal Newton step of `y`.
+  -- One Newton step: `y₁ ≈[5ε] yd`, where `yd` is the ideal Newton step of `y`.
   obtain ⟨-, y₁_approx⟩ := rsqrtNewton_spec x_normal y_normal xyy_lo xyy_hi
   -- Since `y` was a good approximation of `1/√x`, `y₁` is an even better one:
   -- `x y₁² ∈ [(1 - 5ε)² · 249/250, (1 + 5ε)²]`.

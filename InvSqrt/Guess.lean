@@ -84,6 +84,9 @@ theorem rsqrtGuess_spec {x : Float} (hx : x.IsPosNormal) :
   rw [hx.toRat_eq, hy.toRat_eq, toBits_rsqrtGuess hx,
     toNat_rsqrtGuessBits hx]
   generalize hn : x.toBits.toNat = n at *
+  -- At this point, we've rewritten the rsqrtGuess operation purely in terms of
+  -- natural numbers and elementary arithmetic.
+  -- with n % 2 ^ 52 for the mantissa field and n / 2 ^ 52 for the biased exponent field.
   have hm : n % 2 ^ 52 < 2 ^ 52 := Nat.mod_lt _ (by decide)
   -- split on the parity of the biased exponent `n / 2^52` and on the borrow
   rcases Nat.mod_two_eq_zero_or_one (n / 2 ^ 52) with hpar | hpar

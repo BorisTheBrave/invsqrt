@@ -3,8 +3,8 @@ import Mathlib.Tactic
 /-!
 # Relative approximation
 
-`RelApprox δ a b` says that `b` approximates `a ≥ 0` to within relative error `δ`:
-`(1 - δ) a ≤ b ≤ (1 + δ) a`. A correctly rounded floating-point operation returns a
+`RelApprox δ a b`, written `b ≈[δ] a`, says that `b` approximates `a ≥ 0` to within relative
+error `δ`: `(1 - δ) a ≤ b ≤ (1 + δ) a`. A correctly rounded floating-point operation returns a
 `RelApprox eps` of its exact result, where `eps = 2⁻⁵³` is the unit roundoff of `binary64`.
 
 Approximations compose multiplicatively: `δ₁` followed by `δ₂` gives `(1 + δ₁)(1 + δ₂) - 1`. This
@@ -36,41 +36,45 @@ structure RelApprox (δ a b : ℚ) : Prop where
   lo : (1 - δ) * a ≤ b
   hi : b ≤ (1 + δ) * a
 
+/-- `b ≈[δ] a`: the computed value `b` approximates the exact value `a` within relative error
+`δ`. -/
+scoped notation:50 b:51 " ≈[" δ "] " a:51 => RelApprox δ a b
+
 namespace RelApprox
 
 variable {δ δ' δ₁ δ₂ a b c d : ℚ}
 
 /-- An exact value approximates itself with error `0`. -/
-theorem exact : RelApprox 0 a a := ⟨le_rfl, by simp, by simp⟩
+theorem exact : a ≈[0] a := ⟨le_rfl, by simp, by simp⟩
 
-theorem nonneg (h : RelApprox δ a b) (hδ : δ ≤ 1) (ha : 0 ≤ a) : 0 ≤ b :=
+theorem nonneg (h : b ≈[δ] a) (hδ : δ ≤ 1) (ha : 0 ≤ a) : 0 ≤ b :=
   le_trans (mul_nonneg (by linarith) ha) h.lo
 
-theorem pos (h : RelApprox δ a b) (hδ : δ < 1) (ha : 0 < a) : 0 < b :=
+theorem pos (h : b ≈[δ] a) (hδ : δ < 1) (ha : 0 < a) : 0 < b :=
   lt_of_lt_of_le (mul_pos (by linarith) ha) h.lo
 
 /-- Weakening the error bound. -/
-theorem mono (h : RelApprox δ a b) (hδ : δ ≤ δ') (ha : 0 ≤ a) : RelApprox δ' a b :=
+theorem mono (h : b ≈[δ] a) (hδ : δ ≤ δ') (ha : 0 ≤ a) : b ≈[δ'] a :=
   ⟨le_trans h.δ_nonneg hδ, le_trans (by nlinarith) h.lo, le_trans h.hi (by nlinarith)⟩
 
 /-- Rewriting the exact value. -/
-theorem congr (h : RelApprox δ a b) (hac : a = c) : RelApprox δ c b := hac ▸ h
+theorem congr (h : b ≈[δ] a) (hac : a = c) : b ≈[δ] c := hac ▸ h
 
 /-- Rewriting the error bound. -/
-theorem congr_δ (h : RelApprox δ a b) (hδ : δ = δ') : RelApprox δ' a b := hδ ▸ h
+theorem congr_δ (h : b ≈[δ] a) (hδ : δ = δ') : b ≈[δ'] a := hδ ▸ h
 
 /-- Scaling by a nonnegative constant on the right. -/
-theorem mul_const (h : RelApprox δ a b) (hc : 0 ≤ c) : RelApprox δ (a * c) (b * c) :=
+theorem mul_const (h : b ≈[δ] a) (hc : 0 ≤ c) : b * c ≈[δ] a * c :=
   ⟨h.δ_nonneg, by nlinarith [h.lo], by nlinarith [h.hi]⟩
 
 /-- Scaling by a nonnegative constant on the left. -/
-theorem const_mul (h : RelApprox δ a b) (hc : 0 ≤ c) : RelApprox δ (c * a) (c * b) :=
+theorem const_mul (h : b ≈[δ] a) (hc : 0 ≤ c) : c * b ≈[δ] c * a :=
   ⟨h.δ_nonneg, by nlinarith [h.lo], by nlinarith [h.hi]⟩
 
 /-- Composing approximations: `b ≈ a` within `δ₁` and `c ≈ b` within `δ₂` give `c ≈ a` within
 `(1 + δ₁)(1 + δ₂) - 1`. -/
-theorem trans (h₁ : RelApprox δ₁ a b) (h₂ : RelApprox δ₂ b c) (ha : 0 ≤ a) :
-    RelApprox ((1 + δ₁) * (1 + δ₂) - 1) a c := by
+theorem trans (h₁ : b ≈[δ₁] a) (h₂ : c ≈[δ₂] b) (ha : 0 ≤ a) :
+    c ≈[(1 + δ₁) * (1 + δ₂) - 1] a := by
   have hδ₁ := h₁.δ_nonneg
   have hδ₂ := h₂.δ_nonneg
   refine ⟨by nlinarith, ?_, ?_⟩
@@ -84,18 +88,17 @@ theorem trans (h₁ : RelApprox δ₁ a b) (h₂ : RelApprox δ₂ b c) (ha : 0 
 
 /-- Multiplying approximations: `b ≈ a` and `d ≈ c` give `b d ≈ a c` within
 `(1 + δ₁)(1 + δ₂) - 1`. -/
-theorem mul (h₁ : RelApprox δ₁ a b) (h₂ : RelApprox δ₂ c d) (ha : 0 ≤ a) (hc : 0 ≤ c)
-    (hδ₁ : δ₁ ≤ 1) : RelApprox ((1 + δ₁) * (1 + δ₂) - 1) (a * c) (b * d) :=
+theorem mul (h₁ : b ≈[δ₁] a) (h₂ : d ≈[δ₂] c) (ha : 0 ≤ a) (hc : 0 ≤ c) (hδ₁ : δ₁ ≤ 1) :
+    b * d ≈[(1 + δ₁) * (1 + δ₂) - 1] a * c :=
   (h₁.mul_const hc).trans (h₂.const_mul (h₁.nonneg hδ₁ ha)) (mul_nonneg ha hc)
 
 /-- Squaring an approximation. -/
-theorem sq (h : RelApprox δ a b) (ha : 0 ≤ a) (hδ : δ ≤ 1) :
-    RelApprox ((1 + δ) ^ 2 - 1) (a ^ 2) (b ^ 2) := by
+theorem sq (h : b ≈[δ] a) (ha : 0 ≤ a) (hδ : δ ≤ 1) : b ^ 2 ≈[(1 + δ) ^ 2 - 1] a ^ 2 := by
   have := h.mul h ha ha hδ
   simpa only [pow_two] using this
 
 /-- If `a ∈ [l, u]` then `b ∈ [(1 - δ) l, (1 + δ) u]`. -/
-theorem mem_Icc {l u : ℚ} (h : RelApprox δ a b) (hδ : δ ≤ 1) (hl : l ≤ a) (hu : a ≤ u) :
+theorem mem_Icc {l u : ℚ} (h : b ≈[δ] a) (hδ : δ ≤ 1) (hl : l ≤ a) (hu : a ≤ u) :
     (1 - δ) * l ≤ b ∧ b ≤ (1 + δ) * u :=
   ⟨le_trans (by nlinarith [h.δ_nonneg]) h.lo, le_trans h.hi (by nlinarith [h.δ_nonneg])⟩
 

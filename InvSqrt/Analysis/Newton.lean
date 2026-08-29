@@ -14,11 +14,11 @@ lies in `[249/250, 1]`: the relative error drops from `< 3.5 %` to `< 0.2 %`.
 ## Main results
 
 * `newton_poly_bounds`: the exact step, `249/250 ≤ t (3/2 - t/2)² ≤ 1`.
-* `newton_float_bounds`: if the computed `y₁` approximates the exact step to within `δ`, then
-  `x y₁² ∈ [(1 - δ)² · 249/250, (1 + δ)²]`.
+* `newton_float_bounds`: if `y₁ ≈[δ]` the exact step, then `x y₁² ∈ [(1 - δ)² · 249/250, (1 + δ)²]`.
 -/
 
 namespace InvSqrt
+
 
 /-! ### The exact step -/
 
@@ -47,13 +47,13 @@ theorem newton_poly_bounds {t : ℚ} (ht_lo : 233 / 250 ≤ t) (ht_hi : t ≤ 10
 /-! ### The floating-point step
 
 `y * (1.5 - 0.5 * x * y * y)` performs five rounded operations; `InvSqrt.Float.Ops` tracks each
-intermediate as a `RelApprox` of its ideal value, ending with `y₁ ≈ y (3/2 - t/2)`. -/
+intermediate against its ideal value, ending with `y₁ ≈[δ] y (3/2 - t/2)`. -/
 
-/-- **The floating-point step.** If the computed `y₁` approximates the exact Newton step
-`y (3/2 - t/2)` to within relative error `δ ≤ 1`, then `x y₁² ∈ [(1 - δ)² · 249/250, (1 + δ)²]`. -/
+/-- **The floating-point step.** If `y₁ ≈[δ] y (3/2 - t/2)` (the exact Newton step) with `δ ≤ 1`,
+then `x y₁² ∈ [(1 - δ)² · 249/250, (1 + δ)²]`. -/
 theorem newton_float_bounds {x y y₁ δ : ℚ} (hx : 0 ≤ x) (hy : 0 ≤ y)
     (ht_lo : 233 / 250 ≤ x * y ^ 2) (ht_hi : x * y ^ 2 ≤ 107 / 100)
-    (hy₁ : RelApprox δ (y * (3 / 2 - x * y ^ 2 / 2)) y₁) (hδ : δ ≤ 1) :
+    (hy₁ : y₁ ≈[δ] y * (3 / 2 - x * y ^ 2 / 2)) (hδ : δ ≤ 1) :
     (1 - δ) ^ 2 * (249 / 250) ≤ x * y₁ ^ 2 ∧ x * y₁ ^ 2 ≤ (1 + δ) ^ 2 := by
   obtain ⟨hp_lo, hp_hi⟩ := newton_poly_bounds ht_lo ht_hi
   -- `g := y (3/2 - t/2) ≥ 0`, and `x g² = t (3/2 - t/2)²`
