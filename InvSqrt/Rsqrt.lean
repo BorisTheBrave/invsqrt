@@ -93,10 +93,10 @@ theorem rsqrt_spec {x : Float} (hx : x.IsPosNormal) :
   obtain ⟨b_normal, b_approx⟩ := mul_spec a_finite y_normal
     (ay_approx.inNormalRange (by linarith) (by linarith) (by linarith))
   -- `c = b * y`:  `b y ≈ t/2 ∈ [0.466, 0.535]`, so `c ∈ [0.45, 0.55]`.
-  have by_approx : RelApprox (4 * eps) (x.toRat * y.toRat ^ 2 / 2) ((0.5 * x * y).toRat * y.toRat) :=
-    (((ay_approx.trans b_approx (by positivity) (by linarith [eps_pos]) (by linarith)
-      eps_nonneg eps_le_one).mul_const y_pos.le).mono (by nlinarith [eps_pos]) (by positivity)).congr
-      (by ring)
+  have by_approx :
+      RelApprox (4 * eps) (x.toRat * y.toRat ^ 2 / 2) ((0.5 * x * y).toRat * y.toRat) :=
+    (((ay_approx.trans b_approx (by positivity) (by linarith [eps_pos]) (by linarith) eps_nonneg
+      eps_le_one).mul_const y_pos.le).mono (by nlinarith [eps_pos]) (by positivity)).congr (by ring)
   obtain ⟨c_normal, c_approx⟩ := mul_spec b_normal.isPosFinite y_normal
     (by_approx.inNormalRange (by linarith) (by linarith) (by linarith))
   obtain ⟨by_lo, by_hi⟩ := by_approx.mem_Icc (lo := 233 / 500) (hi := 107 / 200) (by linarith)
