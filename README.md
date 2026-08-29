@@ -94,15 +94,16 @@ the floating-point semantics come entirely from core Lean's `Float.Model`.
    the result is within half an ulp — hence within relative `2⁻⁵³` for normal results, and
    within `2⁻⁵²` for results in the top subnormal binade — and that `unpack ∘ pack` is the
    identity on such results, so the bounds lift from `UnpackedFloat.mul/sub` to `Float`'s `*`/`-`.
-5. **Relative ranges** (`Analysis/RelRange.lean`). `RelRange lo hi a b` means `lo·a ≤ b ≤ hi·a`.
-   Ranges compose *exactly* (`trans`, `mul`, `sq`: endpoints multiply), so rounding errors
-   propagate through a computation with no second-order fudge terms; numeric weakening
-   (`mono`) happens only where a readable bound is wanted.
+5. **Relative approximation** (`Analysis/RelApprox.lean`). `RelApprox δ a b` means
+   `(1−δ)a ≤ b ≤ (1+δ)a`. Approximations compose multiplicatively (`trans`, `mul`, `sq`:
+   `δ₁, δ₂ ↦ (1+δ₁)(1+δ₂)−1`), so rounding errors propagate through a computation with no
+   second-order fudge terms; numeric weakening (`mono`, e.g. to `5ε`) happens only where a
+   readable bound is wanted.
 6. **Newton** (`Analysis/Newton.lean`). `t(3/2 − t/2)² = 1 − (t−1)²(3 − (t−1))/4` gives the
    exact step; `newton_float_bounds` turns a relative range for the computed `y₁` into bounds
    on `x·y₁²`. This file does not mention `eps` at all.
 7. **The program** (`Float/Ops.lean`, `Rsqrt.lean`). `mul_approx`/`sub_const_approx` perform one
-   rounded `Float` operation on *tracked* operands (each a `RelRange` of its ideal value) and
+   rounded `Float` operation on *tracked* operands (each a `RelApprox` of its ideal value) and
    return the tracked result; `rsqrt_spec` applies them to the five operations of `rsqrtNewton`,
    ideal values `x/2, x/2·y, t/2, 3/2 − t/2, y(3/2 − t/2)`, and evaluates the final product of
    `(1 ± kε)` factors once with `norm_num`.
@@ -113,7 +114,7 @@ the floating-point semantics come entirely from core Lean's `Float.Model`.
 | --- | --- |
 | `InvSqrt/Basic.lean` | The algorithm: magic constant, `rsqrtGuess`, `rsqrtNewton`, `rsqrt` |
 | `InvSqrt/Algebra/Cubic.lean` | Algebraic bounds on `(2^52 + 2q + r)(B − q)²` |
-| `InvSqrt/Analysis/RelRange.lean` | Relative ranges `RelRange lo hi a b` and their exact algebra |
+| `InvSqrt/Analysis/RelApprox.lean` | Relative approximation `RelApprox δ a b` and its algebra |
 | `InvSqrt/Analysis/Newton.lean` | The Newton step, exact and with a relative range on the result |
 | `InvSqrt/Float/Model/Fields.lean` | Bit fields; `unpack`/`pack` on normal `binary64` patterns |
 | `InvSqrt/Float/ToRat.lean` | `Float.toRat`, the exact value of a float |

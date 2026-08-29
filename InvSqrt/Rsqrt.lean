@@ -91,20 +91,21 @@ theorem rsqrt_spec {x : Float} (x_normal : x.IsPosNormal) :
   generalize rsqrtGuess x = y at *
   have x_pos := toRat_pos_of_isPosNormal x_normal
   have y_pos := toRat_pos_of_isPosNormal y_normal
-  have y_range := y.toRange
+  have y_approx := y.relApprox_self
   -- At this point, we've got all the facts about y
-  -- Now to apply one step of the Newton iteration on y.
+  -- Now to apply one step of the Newton iteration on y,
+  -- tracking the accuracy of the floating point operations vs the ideal rational precision.
   unfold rsqrtNewton
   -- `a = 0.5 * x`:  `a ≈ x/2` (`a` may be subnormal).
-  obtain ⟨a_finite, a_range⟩ := half_spec x_normal
+  obtain ⟨a_finite, a_approx⟩ := half_spec x_normal
   -- `b = a * y`:  `b ≈  x/ 2 · y`.
-  obtain ⟨b_normal, b_range⟩ := mul_approx a_finite y_normal a_range y_range
+  obtain ⟨b_normal, b_approx⟩ := mul_approx a_finite y_normal a_approx y_approx
   -- `c = b * y`:  `c ≈ x / 2 · y · y ∈ [0.466, 0.535]` (from xyy_lo/hi).
-  obtain ⟨c_normal, c_range⟩ := mul_approx b_normal.isPosFinite y_normal b_range y_range
+  obtain ⟨c_normal, c_approx⟩ := mul_approx b_normal.isPosFinite y_normal b_approx y_approx
   -- `d = 1.5 - c`:  `d ≈ 3/2 - x / 2 · y · y`
   -- the subtraction is well conditioned since `x / 2 · y · y ≤ 0.535`.
-  obtain ⟨d_normal, d_range⟩ := sub_const_approx (u := 107 / 200) isPosNormal_threeHalves c_normal
-    toRat_threeHalves c_range (by linarith)
+  obtain ⟨d_normal, d_approx⟩ := sub_const_approx (u := 107 / 200) isPosNormal_threeHalves c_normal
+    toRat_threeHalves c_approx (by linarith)
   -- `y₁ = y * d`:  `y₁ ≈ y (3/2 - x / 2 · y · y) = yd`.
   -- yd is the ideal value of the Newton iteration (full rational precision)
   -- and y₁ the float computed value.
@@ -114,15 +115,19 @@ theorem rsqrt_spec {x : Float} (x_normal : x.IsPosNormal) :
   have yd_hi : y.toRat * (3 / 2 - x.toRat / 2 * y.toRat * y.toRat) < 2 ^ 1022 := by
     nlinarith [mul_le_mul_of_nonneg_left
       (show 3 / 2 - x.toRat / 2 * y.toRat * y.toRat ≤ (11 : ℚ) / 10 by linarith) y_pos.le]
-  obtain ⟨-, y₁_range⟩ := mul_approx y_normal.isPosFinite d_normal y_range d_range
+  obtain ⟨-, y₁_approx⟩ := mul_approx y_normal.isPosFinite d_normal y_approx d_approx
     (hAB_lo := yd_lo) (hAB_hi := yd_hi)
-  -- At this point, we've proved something a little tighter than |y₁ - yd| < 5 ε.
+  -- The accumulated error is a little tighter than `5 ε`; round it up to that.
+  have y₁_5eps : RelApprox (5 * eps) (y.toRat * (3 / 2 - x.toRat / 2 * y.toRat * y.toRat))
+      (y * (1.5 - 0.5 * x * y * y)).toRat :=
+    y₁_approx.mono (by norm_num [eps]) (by linarith)
 
   -- Given y₁ is a good approximation of yd, which is an ideal newton step of y
   -- and that y itself was a good approximation of the inverse square of x
   -- conclude that y₁ is an even better approximation of the inverse square of x.
-  -- Specifically `x y₁² ∈ [L² · 249/250, H²]` with `L, H` concrete products of `1 ± 5 ε`.
-  obtain ⟨h_lo, h_hi⟩ := newton_float_bounds x_pos.le y_pos.le xyy_lo xyy_hi (y₁_range.congr (by ring))
+  -- Specifically `x y₁² ∈ [(1 - 5ε)² · 249/250, (1 + 5ε)²]`.
+  obtain ⟨h_lo, h_hi⟩ := newton_float_bounds x_pos.le y_pos.le xyy_lo xyy_hi
+    (y₁_5eps.congr (by ring)) (by linarith [eps_le])
   norm_num [eps] at h_lo h_hi ⊢
   constructor <;> linarith
 

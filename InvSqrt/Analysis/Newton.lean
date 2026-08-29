@@ -1,4 +1,4 @@
-import InvSqrt.Analysis.RelRange
+import InvSqrt.Analysis.RelApprox
 
 /-!
 # The Newton–Raphson step for `1/√x`
@@ -14,8 +14,8 @@ lies in `[249/250, 1]`: the relative error drops from `< 3.5 %` to `< 0.2 %`.
 ## Main results
 
 * `newton_poly_bounds`: the exact step, `249/250 ≤ t (3/2 - t/2)² ≤ 1`.
-* `newton_float_bounds`: if the computed `y₁` lies in the relative range `[L, H]` of the exact
-  step, then `x y₁² ∈ [L² · 249/250, H²]`.
+* `newton_float_bounds`: if the computed `y₁` approximates the exact step to within `δ`, then
+  `x y₁² ∈ [(1 - δ)² · 249/250, (1 + δ)²]`.
 -/
 
 namespace InvSqrt
@@ -47,21 +47,25 @@ theorem newton_poly_bounds {t : ℚ} (ht_lo : 233 / 250 ≤ t) (ht_hi : t ≤ 10
 /-! ### The floating-point step
 
 `y * (1.5 - 0.5 * x * y * y)` performs five rounded operations; `InvSqrt.Float.Ops` tracks each
-intermediate as a `RelRange` of its ideal value, ending with `y₁ ∈ [L, H] · y (3/2 - t/2)`. -/
+intermediate as a `RelApprox` of its ideal value, ending with `y₁ ≈ y (3/2 - t/2)`. -/
 
-/-- **The floating-point step.** If the computed `y₁` lies in the relative range `[L, H]` of the
-exact Newton step `y (3/2 - t/2)`, then `x y₁² ∈ [L² · 249/250, H²]`. -/
-theorem newton_float_bounds {x y y₁ L H : ℚ} (hx : 0 ≤ x) (hy : 0 ≤ y)
+/-- **The floating-point step.** If the computed `y₁` approximates the exact Newton step
+`y (3/2 - t/2)` to within relative error `δ ≤ 1`, then `x y₁² ∈ [(1 - δ)² · 249/250, (1 + δ)²]`. -/
+theorem newton_float_bounds {x y y₁ δ : ℚ} (hx : 0 ≤ x) (hy : 0 ≤ y)
     (ht_lo : 233 / 250 ≤ x * y ^ 2) (ht_hi : x * y ^ 2 ≤ 107 / 100)
-    (hy₁ : RelRange L H (y * (3 / 2 - x * y ^ 2 / 2)) y₁) :
-    L ^ 2 * (249 / 250) ≤ x * y₁ ^ 2 ∧ x * y₁ ^ 2 ≤ H ^ 2 := by
+    (hy₁ : RelApprox δ (y * (3 / 2 - x * y ^ 2 / 2)) y₁) (hδ : δ ≤ 1) :
+    (1 - δ) ^ 2 * (249 / 250) ≤ x * y₁ ^ 2 ∧ x * y₁ ^ 2 ≤ (1 + δ) ^ 2 := by
   obtain ⟨hp_lo, hp_hi⟩ := newton_poly_bounds ht_lo ht_hi
+  -- `g := y (3/2 - t/2) ≥ 0`, and `x g² = t (3/2 - t/2)²`
   have hg : 0 ≤ y * (3 / 2 - x * y ^ 2 / 2) := mul_nonneg hy (by linarith)
-  -- `x y₁² ∈ [L², H²] · x y² (3/2 - t/2)² = [L², H²] · t (3/2 - t/2)²`
-  obtain ⟨-, -, h_lo, h_hi⟩ := ((hy₁.sq hg).const_mul hx).congr
-    (show x * (y * (3 / 2 - x * y ^ 2 / 2)) ^ 2 = x * y ^ 2 * (3 / 2 - x * y ^ 2 / 2) ^ 2 by ring)
+  have hxg : x * (y * (3 / 2 - x * y ^ 2 / 2)) ^ 2 = x * y ^ 2 * (3 / 2 - x * y ^ 2 / 2) ^ 2 := by
+    ring
+  have hy₁_nonneg : 0 ≤ y₁ := hy₁.nonneg hδ hg
+  -- square the two-sided bound on `y₁` and scale by `x`
+  have h_lo := pow_le_pow_left₀ (mul_nonneg (by linarith) hg) hy₁.lo 2
+  have h_hi := pow_le_pow_left₀ hy₁_nonneg hy₁.hi 2
   constructor
-  · nlinarith [sq_nonneg L]
-  · nlinarith [sq_nonneg H]
+  · nlinarith [mul_le_mul_of_nonneg_left h_lo hx]
+  · nlinarith [mul_le_mul_of_nonneg_left h_hi hx]
 
 end InvSqrt
