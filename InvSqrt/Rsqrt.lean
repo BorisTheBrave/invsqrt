@@ -23,6 +23,7 @@ magnitudes of `y` and `x y`), and yields a `RelApprox eps` fed to `newton_float_
 ## Main results
 
 * `Float.rsqrtGuess_newtonStep_spec`: the guess followed by one *exact* Newton step.
+* `Float.rsqrtNewton_spec`: one floating-point Newton step approximates the exact step within `5ε`.
 * `Float.rsqrt_spec`: the end-to-end bound.
 -/
 
@@ -42,9 +43,9 @@ theorem rsqrtGuess_newtonStep_spec {x : Float} (hx : x.IsPosNormal) :
   rw [mul_newtonStep_sq]
   exact newton_poly_bounds h1 h2
 
-/-- Magnitudes of the guess `y` and of `x y`, without square roots: from `t = x y²`,
+/-- Magnitudes of an approximation `y` and of `x y`, without square roots: from `t = x y²`,
 `(x y)² = x t` and `y² x = t`, with `x ∈ [2⁻¹⁰²², 2¹⁰²⁴)` and `t ∈ [233/250, 107/100]`. -/
-theorem rsqrtGuess_magnitude {x y : Float} (hx : x.IsPosNormal) (hy : y.IsPosNormal)
+theorem magnitude_of_bounds {x y : Float} (hx : x.IsPosNormal) (hy : y.IsPosNormal)
     (ht_lo : 233 / 250 ≤ x.toRat * y.toRat ^ 2) (ht_hi : x.toRat * y.toRat ^ 2 ≤ 107 / 100) :
     (1 / 2 ^ 1020 ≤ x.toRat * y.toRat ∧ x.toRat * y.toRat < 2 ^ 1000) ∧
       (1 / 2 ^ 1020 ≤ y.toRat ∧ y.toRat < 2 ^ 1000) := by
@@ -71,30 +72,19 @@ theorem rsqrtGuess_magnitude {x y : Float} (hx : x.IsPosNormal) (hy : y.IsPosNor
     have : (2 ^ 1000 : ℚ) ^ 2 * (1 / 2 ^ 1022) ≤ y.toRat ^ 2 * x.toRat := by gcongr
     nlinarith
 
-/-- **Fast inverse square root, end to end.** For every positive normal `x`, the floating-point
-program `rsqrt x = y₀ * (1.5 - 0.5 * x * y₀ * y₀)` with `y₀ = rsqrtGuess x` satisfies
-`249/250 - 2⁻⁴⁸ ≤ x · (rsqrt x)² ≤ 1 + 2⁻⁴⁸`, i.e. `|rsqrt x · √x - 1| < 0.002`.
-
-Each intermediate is tracked as a relative range of its ideal value; the ranges multiply through
-the five operations, and the final numeric evaluation happens once, in the last line. -/
-theorem rsqrt_spec {x : Float} (x_normal : x.IsPosNormal) :
-    249 / 250 - 1 / 2 ^ 48 ≤ x.toRat * (rsqrt x).toRat ^ 2 ∧
-      x.toRat * (rsqrt x).toRat ^ 2 ≤ 1 + 1 / 2 ^ 48 := by
-  rw [rsqrt_one]
-  -- Let y = rsqrtGuess x
-  -- Then `x y² ∈ [233/250, 107/100]`
-  -- and  `x y  ∈ [1/2 ^ 1020, 2 ^ 1000)`
-  -- and  `  y  ∈ [1/2 ^ 1020, 2 ^ 1000)`.
-  obtain ⟨xyy_lo, xyy_hi⟩ := rsqrtGuess_spec x_normal
-  have y_normal := isPosNormal_rsqrtGuess x_normal
-  obtain ⟨⟨xy_lo, xy_hi⟩, y_lo, y_hi⟩ := rsqrtGuess_magnitude x_normal y_normal xyy_lo xyy_hi
-  generalize rsqrtGuess x = y at *
+/-- **One floating-point Newton step.** If `y` is positive normal with `x y² ∈ [233/250, 107/100]`,
+then `rsqrtNewton x y = y * (1.5 - 0.5 * x * y * y)` is positive normal and approximates the exact
+step `y (3/2 - x y² / 2)` to within `5 ε`, tracking the accuracy of each floating-point operation
+against its ideal rational value. -/
+theorem rsqrtNewton_spec {x y : Float} (x_normal : x.IsPosNormal) (y_normal : y.IsPosNormal)
+    (xyy_lo : 233 / 250 ≤ x.toRat * y.toRat ^ 2) (xyy_hi : x.toRat * y.toRat ^ 2 ≤ 107 / 100) :
+    (rsqrtNewton x y).IsPosNormal ∧
+      RelApprox (5 * eps) (y.toRat * (3 / 2 - x.toRat * y.toRat ^ 2 / 2))
+        (rsqrtNewton x y).toRat := by
+  obtain ⟨⟨xy_lo, xy_hi⟩, y_lo, y_hi⟩ := magnitude_of_bounds x_normal y_normal xyy_lo xyy_hi
   have x_pos := toRat_pos_of_isPosNormal x_normal
   have y_pos := toRat_pos_of_isPosNormal y_normal
   have y_approx := y.relApprox_self
-  -- At this point, we've got all the facts about y
-  -- Now to apply one step of the Newton iteration on y,
-  -- tracking the accuracy of the floating point operations vs the ideal rational precision.
   unfold rsqrtNewton
   -- `a = 0.5 * x`:  `a ≈ x/2` (`a` may be subnormal).
   obtain ⟨a_finite, a_approx⟩ := half_spec x_normal
@@ -115,19 +105,28 @@ theorem rsqrt_spec {x : Float} (x_normal : x.IsPosNormal) :
   have yd_hi : y.toRat * (3 / 2 - x.toRat / 2 * y.toRat * y.toRat) < 2 ^ 1022 := by
     nlinarith [mul_le_mul_of_nonneg_left
       (show 3 / 2 - x.toRat / 2 * y.toRat * y.toRat ≤ (11 : ℚ) / 10 by linarith) y_pos.le]
-  obtain ⟨-, y₁_approx⟩ := mul_approx y_normal.isPosFinite d_normal y_approx d_approx
+  obtain ⟨y₁_normal, y₁_approx⟩ := mul_approx y_normal.isPosFinite d_normal y_approx d_approx
     (hAB_lo := yd_lo) (hAB_hi := yd_hi)
   -- The accumulated error is a little tighter than `5 ε`; round it up to that.
-  have y₁_5eps : RelApprox (5 * eps) (y.toRat * (3 / 2 - x.toRat / 2 * y.toRat * y.toRat))
-      (y * (1.5 - 0.5 * x * y * y)).toRat :=
-    y₁_approx.mono (by norm_num [eps]) (by linarith)
+  exact ⟨y₁_normal, (y₁_approx.mono (by norm_num [eps]) (by linarith)).congr (by ring)⟩
 
-  -- Given y₁ is a good approximation of yd, which is an ideal newton step of y
-  -- and that y itself was a good approximation of the inverse square of x
-  -- conclude that y₁ is an even better approximation of the inverse square of x.
-  -- Specifically `x y₁² ∈ [(1 - 5ε)² · 249/250, (1 + 5ε)²]`.
-  obtain ⟨h_lo, h_hi⟩ := newton_float_bounds x_pos.le y_pos.le xyy_lo xyy_hi
-    (y₁_5eps.congr (by ring)) (by linarith [eps_le])
+/-- **Fast inverse square root, end to end.** For every positive normal `x`, the floating-point
+program `rsqrt x = y₀ * (1.5 - 0.5 * x * y₀ * y₀)` with `y₀ = rsqrtGuess x` satisfies
+`249/250 - 2⁻⁴⁸ ≤ x · (rsqrt x)² ≤ 1 + 2⁻⁴⁸`, i.e. `|rsqrt x · √x - 1| < 0.002`. -/
+theorem rsqrt_spec {x : Float} (x_normal : x.IsPosNormal) :
+    249 / 250 - 1 / 2 ^ 48 ≤ x.toRat * (rsqrt x).toRat ^ 2 ∧
+      x.toRat * (rsqrt x).toRat ^ 2 ≤ 1 + 1 / 2 ^ 48 := by
+  rw [rsqrt_one]
+  -- Let y = rsqrtGuess x. Then `x y² ∈ [233/250, 107/100]`.
+  obtain ⟨xyy_lo, xyy_hi⟩ := rsqrtGuess_spec x_normal
+  have y_normal := isPosNormal_rsqrtGuess x_normal
+  generalize rsqrtGuess x = y at *
+  -- One Newton step: `y₁ ≈ yd` within `5 ε`, where `yd` is the ideal Newton step of `y`.
+  obtain ⟨-, y₁_approx⟩ := rsqrtNewton_spec x_normal y_normal xyy_lo xyy_hi
+  -- Since `y` was a good approximation of `1/√x`, `y₁` is an even better one:
+  -- `x y₁² ∈ [(1 - 5ε)² · 249/250, (1 + 5ε)²]`.
+  obtain ⟨h_lo, h_hi⟩ := newton_float_bounds (toRat_pos_of_isPosNormal x_normal).le
+    (toRat_pos_of_isPosNormal y_normal).le xyy_lo xyy_hi y₁_approx (by linarith [eps_le])
   norm_num [eps] at h_lo h_hi ⊢
   constructor <;> linarith
 
