@@ -98,10 +98,4 @@ theorem rsqrtGuess_spec {x : Float} (hx : x.IsPosNormal) :
     rw [mul_two_zpow_sq _ _ (s := 158) (by omega)]
     exact caseC_bounds_nat hm rfl (by omega)
 
-/-- `rsqrt x 0` is the bare guess. -/
-@[simp] theorem rsqrt_zero (x : Float) : rsqrt x 0 = rsqrtGuess x := rfl
-
-/-- `rsqrt x (n + 1)` is one Newton step applied to `rsqrt x n`. -/
-theorem rsqrt_succ (x : Float) (n : Nat) : rsqrt x (n + 1) = rsqrtNewton x (rsqrt x n) := rfl
-
 end Float

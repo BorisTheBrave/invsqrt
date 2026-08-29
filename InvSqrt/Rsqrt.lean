@@ -42,9 +42,6 @@ theorem rsqrtGuess_newtonStep_spec {x : Float} (hx : x.IsPosNormal) :
   rw [mul_newtonStep_sq]
   exact newton_poly_bounds h1 h2
 
-/-- `rsqrt x` with the default single Newton step is `rsqrtNewton x (rsqrtGuess x)`. -/
-theorem rsqrt_one (x : Float) : rsqrt x = rsqrtNewton x (rsqrtGuess x) := rfl
-
 /-- Magnitudes of the guess `y` and of `x y`, without square roots: from `t = x y²`,
 `(x y)² = x t` and `y² x = t`, with `x ∈ [2⁻¹⁰²², 2¹⁰²⁴)` and `t ∈ [233/250, 107/100]`. -/
 theorem rsqrtGuess_magnitude {x y : Float} (hx : x.IsPosNormal) (hy : y.IsPosNormal)

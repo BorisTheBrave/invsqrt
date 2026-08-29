@@ -39,4 +39,13 @@ def rsqrtNewton (x y : Float) : Float :=
 def rsqrt (x : Float) (n : Nat := 1) : Float :=
   n.repeat (rsqrtNewton x) (rsqrtGuess x)
 
+/-- `rsqrt x 0` is the bare guess. -/
+@[simp] theorem rsqrt_zero (x : Float) : rsqrt x 0 = rsqrtGuess x := rfl
+
+/-- `rsqrt x (n + 1)` is one Newton step applied to `rsqrt x n`. -/
+theorem rsqrt_succ (x : Float) (n : Nat) : rsqrt x (n + 1) = rsqrtNewton x (rsqrt x n) := rfl
+
+/-- `rsqrt x` with the default single Newton step is `rsqrtNewton x (rsqrtGuess x)`. -/
+theorem rsqrt_one (x : Float) : rsqrt x = rsqrtNewton x (rsqrtGuess x) := rfl
+
 end Float
