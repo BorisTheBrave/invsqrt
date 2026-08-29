@@ -9,12 +9,13 @@ One Newton step for `1/√x` maps an approximation `y` to `y (3/2 - x y² / 2)`.
   `x · (y (3/2 - t/2))² = t (3/2 - t/2)² = 1 - (t - 1)² (3 - (t - 1)) / 4`.
 
 So if `t ∈ [233/250, 107/100]` (the bound for the bit-hack initial guess) the new value of `t`
-lies in `[249/250, 1]`: the relative error drops from `< 3.5 %` to `< 0.2 %`.
+lies in `[2491/2500, 1]`: the relative error drops from `< 3.5 %` to `< 0.2 %`.
 
 ## Main results
 
-* `newton_poly_bounds`: the exact step, `249/250 ≤ t (3/2 - t/2)² ≤ 1`.
-* `newton_float_bounds`: if `y₁ ≈[δ]` the exact step, then `x y₁² ∈ [(1 - δ)² · 249/250, (1 + δ)²]`.
+* `newton_poly_bounds`: the exact step, `2491/2500 ≤ t (3/2 - t/2)² ≤ 1`.
+* `newton_float_bounds`: if `y₁ ≈[δ]` the exact step, then
+  `x y₁² ∈ [(1 - δ)² · 2491/2500, (1 + δ)²]`.
 -/
 
 namespace InvSqrt
@@ -33,16 +34,16 @@ theorem newton_poly_identity (t : ℚ) :
     t * (3 / 2 - t / 2) ^ 2 = 1 - (t - 1) ^ 2 * (3 - (t - 1)) / 4 := by
   ring
 
-/-- The exact step: `t ∈ [233/250, 107/100]` gives `t (3/2 - t/2)² ∈ [249/250, 1]`. -/
+/-- The exact step: `t ∈ [233/250, 107/100]` gives `t (3/2 - t/2)² ∈ [2491/2500, 1]`. -/
 theorem newton_poly_bounds {t : ℚ} (ht_lo : 233 / 250 ≤ t) (ht_hi : t ≤ 107 / 100) :
-    249 / 250 ≤ t * (3 / 2 - t / 2) ^ 2 ∧ t * (3 / 2 - t / 2) ^ 2 ≤ 1 := by
+    2491 / 2500 ≤ t * (3 / 2 - t / 2) ^ 2 ∧ t * (3 / 2 - t / 2) ^ 2 ≤ 1 := by
   rw [newton_poly_identity]
-  -- `(t - 1)² ≤ 0.0049` and `3 - (t - 1) ∈ [2.93, 3.07]`, so the correction is in `[0, 0.0038]`
-  have he_sq : (t - 1) ^ 2 ≤ 49 / 10000 := by nlinarith
+  -- With `u = t - 1 ∈ [-0.068, 0.07]`, the correction `u² (3 - u) / 4` is in `[0, 0.0036]`:
+  -- `u² ≤ 0.00476 + 0.002 u` since `(0.07 - u)(u + 0.068) ≥ 0`, hence `u² (3 - u) ≤ 0.0144`.
+  have hu : 0 ≤ (7 / 100 - (t - 1)) * ((t - 1) + 68 / 1000) * (3 - (t - 1)) :=
+    mul_nonneg (mul_nonneg (by linarith) (by linarith)) (by linarith)
   have hcorr_nonneg : 0 ≤ (t - 1) ^ 2 * (3 - (t - 1)) := mul_nonneg (sq_nonneg _) (by linarith)
-  have hcorr_le : (t - 1) ^ 2 * (3 - (t - 1)) ≤ 49 / 10000 * (3 - (t - 1)) :=
-    mul_le_mul_of_nonneg_right he_sq (by linarith)
-  constructor <;> linarith
+  constructor <;> nlinarith [sq_nonneg (t - 1)]
 
 /-! ### The floating-point step
 
@@ -50,11 +51,11 @@ theorem newton_poly_bounds {t : ℚ} (ht_lo : 233 / 250 ≤ t) (ht_hi : t ≤ 10
 intermediate against its ideal value, ending with `y₁ ≈[δ] y (3/2 - t/2)`. -/
 
 /-- **The floating-point step.** If `y₁ ≈[δ] y (3/2 - t/2)` (the exact Newton step) with `δ ≤ 1`,
-then `x y₁² ∈ [(1 - δ)² · 249/250, (1 + δ)²]`. -/
+then `x y₁² ∈ [(1 - δ)² · 2491/2500, (1 + δ)²]`. -/
 theorem newton_float_bounds {x y y₁ δ : ℚ} (hx : 0 ≤ x) (hy : 0 ≤ y)
     (ht_lo : 233 / 250 ≤ x * y ^ 2) (ht_hi : x * y ^ 2 ≤ 107 / 100)
     (hy₁ : y₁ ≈[δ] y * (3 / 2 - x * y ^ 2 / 2)) (hδ : δ ≤ 1) :
-    (1 - δ) ^ 2 * (249 / 250) ≤ x * y₁ ^ 2 ∧ x * y₁ ^ 2 ≤ (1 + δ) ^ 2 := by
+    (1 - δ) ^ 2 * (2491 / 2500) ≤ x * y₁ ^ 2 ∧ x * y₁ ^ 2 ≤ (1 + δ) ^ 2 := by
   obtain ⟨hp_lo, hp_hi⟩ := newton_poly_bounds ht_lo ht_hi
   -- `g := y (3/2 - t/2) ≥ 0`, and `x g² = t (3/2 - t/2)²`
   have hg : 0 ≤ y * (3 / 2 - x * y ^ 2 / 2) := mul_nonneg hy (by linarith)

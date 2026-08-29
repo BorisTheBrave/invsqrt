@@ -2,6 +2,7 @@ import InvSqrt.Basic
 import InvSqrt.Algebra.Cubic
 import InvSqrt.Analysis.RelApprox
 import InvSqrt.Analysis.Newton
+import InvSqrt.Analysis.Sqrt
 import InvSqrt.Float.Model.Fields
 import InvSqrt.Float.ToRat
 import InvSqrt.Float.Normal

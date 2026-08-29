@@ -27,6 +27,9 @@ info: 'InvSqrt.newton_float_bounds' depends on axioms: [propext, Classical.choic
 /-- info: 'Float.rsqrt_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Float.rsqrt_spec
 
+/-- info: 'Float.rsqrt_real_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Float.rsqrt_real_spec
+
 /-- info: 'Float.toRat_mul' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Float.toRat_mul
 

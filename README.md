@@ -18,64 +18,80 @@ def Float.rsqrt (x : Float) (n : Nat := 1) : Float :=
   n.repeat (rsqrtNewton x) (rsqrtGuess x)
 ```
 
-## What is proven
 
-Let `x.toRat : Rat` be the exact value of a `Float` (defined through `Float.Model.unpack`), and
-`x.IsPosNormal` mean that `x` is a positive normal number (sign bit clear, biased exponent in
-`[1, 2046]`).
+We use float64 as the float32 version is extremely easy to prove - just iterate over all billion possible inputs and check!
 
-* **`Float.isPosNormal_rsqrtGuess`** — for positive normal `x`, `rsqrtGuess x` is again positive
-  normal (in particular finite, nonzero and not `NaN`), and its bits are exactly
-  `rsqrtMagic - (x.toBits >>> 1)` (`Float.toBits_rsqrtGuess`).
+## Headline results
 
-* **`Float.rsqrtGuess_spec`** — for positive normal `x`, with `y₀ = rsqrtGuess x`,
+```lean
+theorem rsqrt_real_spec {x : Float} (x_normal : x.IsPosNormal) :
+    |((rsqrt x).toRat : ℝ) * Real.sqrt (x.toRat : ℝ) - 1| < 1 / 500
+```
 
-  ```
-  233/250 ≤ x.toRat * y₀.toRat ^ 2 ≤ 107/100
-  ```
+Which states that if `x` is a positive normal float, then the relative error of `rsqrt` is `< 0.2%`.
 
-  i.e. `|y₀·√x − 1| < 0.035` for **every one of the 2⁶³ − 2⁵³ positive normal doubles**.
-  (The true maximum relative error of this constant is ≈ 0.0344, so the bound is nearly tight.)
+(a normal floating point number is a finite number with a non-zero biased exponent, see the IEEE spec).
 
-* **`Float.rsqrtGuess_newtonStep_spec`** — after one Newton step in *exact* arithmetic,
-  `y₁ = y₀ (3/2 − x/2 · y₀²)`, we have `249/250 ≤ x · y₁² ≤ 1`, i.e. `|y₁·√x − 1| < 0.002`.
+There's also
+* `rsqrt_spec` - states the more accurate bounds in rational terms
+* `rsqrtGuess_spec` - gives bounds on just the actual bit-trick, `i = 0x5FE6EB50C7B537A9 - (i >> 1)`
+  on the 64-bit pattern `i`, reinterpreted from the float.
 
-All results depend only on the standard axioms `propext`, `Classical.choice`, `Quot.sound`
-(checked in `Test.lean`; no `native_decide`/`ofReduceBool` in the proofs). The development uses
-Mathlib for tactics (`nlinarith`, `positivity`, `gcongr`, `norm_num`) and basic order lemmas;
-the floating-point semantics come entirely from core Lean's `Float.Model`.
 
-* **`InvSqrt.newton_float_bounds`** — the floating-point Newton step: if the computed `y₁` lies
-  in the relative range `[L, H]` of the exact step `y(3/2 − x y²/2)`, then
-  `x · y₁² ∈ [L²·249/250, H²]`. The ranges of the five rounded operations (`[1−ε, 1+ε]` each,
-  `[1−2ε, 1+2ε]` for the possibly subnormal `x/2`) multiply through to `L, H`, evaluated once at
-  the end.
+## Floating point operations
 
-* **`Float.toRat_mul`, `Float.toRat_sub`** (`InvSqrt/Float/Rounding/`) — round-to-nearest lemmas
-  for `Float`'s `*` and `-` derived from the `Float.Model` definitions: when the exact result lies
-  in the normal range `[2⁻¹⁰²², 2¹⁰²³)`, the computed result is a normal float within relative
-  error `2⁻⁵³` (and within half an ulp) of the exact value.
+I couldn't find a good Lean floating point library, so most of this library is
+just dealing with floating point accuracy. ([Flean](https://github.com/MinusGix/flean)
+is on Lean 4.27,
+[FloatSpec](https://github.com/Beneficial-AI-Foundation/FloatSpec) has 
+`sorry`s; [TorchLean](https://github.com/lean-dojo/TorchLean) only covers Float32).
 
-* **`Float.rsqrt_spec`** — the end-to-end theorem about the actual floating-point program: for
-  every positive normal `x`,
+We make heavy use of `RelApprox`, written `b ≈[δ] a`
 
-  ```
-  249/250 − 2⁻⁴⁸ ≤ x.toRat * (Float.rsqrt x).toRat ^ 2 ≤ 1 + 2⁻⁴⁸
-  ```
+```lean
+/-- `b` approximates `a` to within relative error `δ`: `(1 - δ) a ≤ b ≤ (1 + δ) a`. -/
+structure RelApprox (δ a b : ℚ) : Prop where
+  δ_nonneg : 0 ≤ δ
+  lo : (1 - δ) * a ≤ b
+  hi : b ≤ (1 + δ) * a
+```
 
-  i.e. `|rsqrt x · √x − 1| < 0.002` for the default one-Newton-step `rsqrt`, rounding errors
-  included. (For `x` in the bottom binade of normal numbers the intermediate `0.5 * x` is
-  subnormal and may round with relative error `2⁻⁵²`; this is covered by a separate rounding
-  lemma for subnormal results.)
+Other key definitions:
 
-### What is *not* proven
+```lean
+def IsPosFinite (x : Float) : Prop :=
+  ∃ (m : ℕ) (e : ℤ) (h : 0 < m), x.toModel.unpack = .finite .positive m e h
 
-* Behaviour on subnormal, zero, negative, infinite or `NaN` inputs. The trick is not meant for
-  them: on subnormal inputs the bit pattern is no longer an approximate `log₂ x` and the guess is
-  `≈ 1.43·2⁵¹¹` regardless of `x`, so the relative error approaches −100% as `x → 0`.
-* Bounds for two or more Newton steps (`rsqrt x n` with `n ≥ 2`); the same technique applies.
+def IsPosNormal (x : Float) : Prop :=
+  x.IsPosFinite ∧ (2 : ℚ) ^ (-1022 : ℤ) ≤ x.toRat
+
+/-- The exact rational value of an unpacked float, with junk value if not finite. -/
+def toRat : UnpackedFloat → ℚ
+  | .finite s m e _ => (s.apply m : ℚ) * 2 ^ e
+  | _ => 0
+def toRat (f : Float.Model) : ℚ := f.unpack.toRat
+def toRat (x : Float) : ℚ := x.toModel.toRat
+```
+
+## Dependencies
+
+Mathlib, and the standard axioms only (`propext`, `Classical.choice`, `Quot.sound`; no
+`native_decide`) — checked by `Test.lean`.
+
+## What is *not* proven
+
+* Behaviour on subnormal, zero, negative, infinite or `NaN` inputs. The latter are not relevant
+  inputs; on subnormal inputs the bit trick doesn't work nearly as well, and isn't intended to.
+* Bounds for two or more Newton steps (`rsqrt x n` with `n ≥ 2`), but this could be an easy
+  extension.
 
 ## Proof outline
+
+There are two parts to the proof:
+* Establish that the bit-trick `rsqrtGuess x` has a given relative accuracy.
+* Establish that the Newton-Raphson step `rsqrtNewton x y` improves the relative accuracy to a given value.
+
+### rsqrtGuess
 
 1. **Bits → fields** (`Float/Model/Fields.lean`, `Float/Normal.lean`). `Float.ofBits` is, in the
    model, `pack ∘ unpack` (it canonicalizes `NaN`s). We show `unpack` of a normal bit pattern is
@@ -89,24 +105,29 @@ the floating-point semantics come entirely from core Lean's `Float.Model`.
    the stationary-point identity `27(a+2q)(B−q)² = (a+2B)³ − (3q − (B−a))²(8B + a − 6q)` and below
    via concavity (cubic minus chord `= (q−lo)(hi−q)(K−2q)`). These are polynomial identities
    checked by `ring`, with the numeric endpoint values checked by `decide` on 160-bit integers.
-4. **Rounding lemmas** (`Float/Rounding/`). The model's `roundWithAccuracy` shifts the exact
+
+### rsqrtNewton
+
+1. **Rounding lemmas** (`Float/Rounding/`). The model's `roundWithAccuracy` shifts the exact
    mantissa right (`ExtendedMantissa` with round/sticky bits) and rounds to nearest even; we prove
    the result is within half an ulp — hence within relative `2⁻⁵³` for normal results, and
    within `2⁻⁵²` for results in the top subnormal binade — and that `unpack ∘ pack` is the
    identity on such results, so the bounds lift from `UnpackedFloat.mul/sub` to `Float`'s `*`/`-`.
-5. **Relative approximation** (`Analysis/RelApprox.lean`). `RelApprox δ a b` means
-   `(1−δ)a ≤ b ≤ (1+δ)a`. Approximations compose multiplicatively (`trans`, `mul`, `sq`:
-   `δ₁, δ₂ ↦ (1+δ₁)(1+δ₂)−1`), so rounding errors propagate through a computation with no
-   second-order fudge terms; numeric weakening (`mono`, e.g. to `5ε`) happens only where a
-   readable bound is wanted.
-6. **Newton** (`Analysis/Newton.lean`). `t(3/2 − t/2)² = 1 − (t−1)²(3 − (t−1))/4` gives the
-   exact step; `newton_float_bounds` turns a relative range for the computed `y₁` into bounds
-   on `x·y₁²`. This file does not mention `eps` at all.
-7. **The program** (`Float/Ops.lean`, `Rsqrt.lean`). `mul_approx`/`sub_const_approx` perform one
-   rounded `Float` operation on *tracked* operands (each a `RelApprox` of its ideal value) and
-   return the tracked result; `rsqrt_spec` applies them to the five operations of `rsqrtNewton`,
-   ideal values `x/2, x/2·y, t/2, 3/2 − t/2, y(3/2 − t/2)`, and evaluates the final product of
-   `(1 ± kε)` factors once with `norm_num`.
+2. **Relative approximation** (`Analysis/RelApprox.lean`). Various theorems on `RelApprox`
+   that allow us to do floating-point calculations and track the relative error vs the exact
+   rational equivalents. 
+3. **Newton** (`Analysis/Newton.lean`). `newton_poly_bounds` proves that the erational Newton step 
+   improves the bounds, and then `newton_float_bounds` applies that to the floating point bounds
+   from the previous step.
+
+### Assembly
+
+1. `Float/Ops.lean`: one rounded operation on tracked operands: from `a ≈[δ₁] A` and `b ≈[δ₂] B`
+   get `a * b ≈[(1+δ₁)(1+δ₂)(1+ε) − 1] A·B` (and similarly for `1.5 - c` and `0.5 * x`).
+2. `rsqrtNewton_spec`: apply this to the five operations of `rsqrtNewton`; the errors compose to
+   `(rsqrtNewton x y).toRat ≈[5ε] y(3/2 − t/2)`, the exact Newton step.
+3. `rsqrt_spec`: `rsqrtGuess_spec` bounds `t`, `newton_float_bounds` bounds the exact step, and
+   `norm_num` evaluates the final constants. `rsqrt_real_spec` restates the result over `ℝ`.
 
 ## Files
 
@@ -115,14 +136,15 @@ the floating-point semantics come entirely from core Lean's `Float.Model`.
 | `InvSqrt/Basic.lean` | The algorithm: magic constant, `rsqrtGuess`, `rsqrtNewton`, `rsqrt` |
 | `InvSqrt/Algebra/Cubic.lean` | Algebraic bounds on `(2^52 + 2q + r)(B − q)²` |
 | `InvSqrt/Analysis/RelApprox.lean` | Relative approximation `RelApprox δ a b` and its algebra |
-| `InvSqrt/Analysis/Newton.lean` | The Newton step, exact and with a relative range on the result |
+| `InvSqrt/Analysis/Newton.lean` | The Newton step, exact and with a `RelApprox` on the result |
+| `InvSqrt/Analysis/Sqrt.lean` | From bounds on `x·y²` to `\|y√x − 1\| < c` over ℝ |
 | `InvSqrt/Float/Model/Fields.lean` | Bit fields; `unpack`/`pack` on normal `binary64` patterns |
 | `InvSqrt/Float/ToRat.lean` | `Float.toRat`, the exact value of a float |
 | `InvSqrt/Float/Normal.lean` | `IsPosNormal`, `IsPosFinite`, values and magnitudes |
 | `InvSqrt/Float/Rounding/*.lean` | Round-to-nearest lemmas for `Float.Model`'s `mul`/`sub`, normal and subnormal results |
 | `InvSqrt/Float/Ops.lean` | Rounded operations on tracked values (`mul_approx`, `sub_const_approx`, `half_spec`) |
 | `InvSqrt/Guess.lean` | The bit hack: `Float.rsqrtGuess_spec` |
-| `InvSqrt/Rsqrt.lean` | End-to-end theorem `Float.rsqrt_spec` |
+| `InvSqrt/Rsqrt.lean` | `rsqrtNewton_spec`, the end-to-end `Float.rsqrt_spec`, and its real-valued restatement `rsqrt_real_spec` |
 | `Test.lean` | Axiom audits and concrete sanity checks |
 | `Main.lean` | Comparator executable |
 
@@ -155,3 +177,7 @@ Typical output:
 * Chris Lomont, *Fast Inverse Square Root* (2003).
 * Matthew Robertson, *A Brief History of InvSqrt* (2012) — source of the 64-bit constant
   `0x5FE6EB50C7B537A9`.
+
+## AI
+
+Largely vibe coded, I spent some time cleaning, adding abstractions and rewriting this README.
