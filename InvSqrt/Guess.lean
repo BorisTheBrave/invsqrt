@@ -1,7 +1,7 @@
 import Mathlib.Tactic
 import InvSqrt.Basic
-import InvSqrt.Model
-import InvSqrt.Cubic
+import InvSqrt.Float.Normal
+import InvSqrt.Algebra.Cubic
 
 /-!
 # Correctness of the fast inverse square root guess
@@ -16,7 +16,6 @@ i.e. `|y₀ · √x - 1| < 0.035` (the true maximum relative error of this const
 
 ## Main results
 
-* `Float.toRat_of_isPosNormal`: the value of a positive normal float in terms of its bit fields.
 * `Float.toBits_rsqrtGuess`: the guess has exactly the bits computed by the hack (no `NaN`
   canonicalization interferes).
 * `Float.isPosNormal_rsqrtGuess`: the guess is again positive normal.
@@ -28,54 +27,12 @@ Writing the input as `x = (2^52 + m) · 2^(E - 1075)` with biased exponent `E �
 mantissa field `m < 2^52`, the guess's bit pattern is `0x5FE6EB50C7B537A9 - (E · 2^52 + m) / 2`,
 whose fields are computed by `omega` in three cases (`E` even without/with borrow, `E` odd).
 In each case `x · y₀² = X · Y² / 2^s` for the full mantissas `X`, `Y` and `s ∈ {157, 158, 159}`,
-and `X · Y²` is a cubic in `m / 2` bounded in `InvSqrt.Cubic`.
+and `X · Y²` is a cubic in `m / 2` bounded in `InvSqrt.Algebra.Cubic`.
 -/
 
 namespace Float
 
 open Float.Model Float.Model.UnpackedFloat InvSqrt
-
-/-! ### Positive normal floats -/
-
-/-- `IsPosNormal` in terms of the biased exponent `toBits x / 2^52` as a natural number. -/
-theorem IsPosNormal.toNat_div {x : Float} (h : x.IsPosNormal) :
-    1 ≤ x.toBits.toNat / 2 ^ 52 ∧ x.toBits.toNat / 2 ^ 52 ≤ 2046 := by
-  obtain ⟨hE_lo, hE_hi⟩ := h
-  simp [UInt64.le_iff_toNat_le, UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow] at hE_lo hE_hi
-  omega
-
-/-- Converse of `IsPosNormal.toNat_div`. -/
-theorem isPosNormal_of_toNat_div {x : Float} (hE_lo : 1 ≤ x.toBits.toNat / 2 ^ 52)
-    (hE_hi : x.toBits.toNat / 2 ^ 52 ≤ 2046) : x.IsPosNormal := by
-  constructor <;>
-    simp [UInt64.le_iff_toNat_le, UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow] <;> omega
-
-/-- `unpack` of the model of `x` is `unpack` of its bit pattern. -/
-theorem unpack_toModel (x : Float) :
-    x.toModel.unpack = UnpackedFloat.unpack Format.binary64 x.toBits.toBitVec := rfl
-
-/-- The exact value of a positive normal float in terms of its exponent and mantissa fields:
-`x = (2^52 + m) · 2^(E - 1075)`. -/
-theorem toRat_of_isPosNormal {x : Float} (h : x.IsPosNormal) :
-    x.toRat = ((2 ^ 52 + x.toBits.toNat % 2 ^ 52 : Nat) : Rat) *
-      2 ^ ((x.toBits.toNat / 2 ^ 52 : Nat) - 1075 : Int) := by
-  obtain ⟨hE_lo, hE_hi⟩ := h.toNat_div
-  have hlt := UInt64.toNat_lt x.toBits
-  have hE : expField x.toBits.toBitVec = x.toBits.toNat / 2 ^ 52 := by
-    unfold expField; simp only [UInt64.toNat_toBitVec]; omega
-  have hS : signField x.toBits.toBitVec = 0 := by
-    unfold signField; simp only [UInt64.toNat_toBitVec]; omega
-  have hM : manField x.toBits.toBitVec = x.toBits.toNat % 2 ^ 52 := by
-    unfold manField; simp only [UInt64.toNat_toBitVec]
-  unfold Float.toRat Float.Model.toRat
-  rw [unpack_toModel, unpack_of_normal _ (by omega) (by omega), toRat_finite,
-    Sign.ofBitVec_eq_positive (by rw [toNat_unpackSign, hS]), hE, hM, Sign.apply_positive,
-    Rat.intCast_natCast]
-
-/-- A positive normal float has positive value. -/
-theorem toRat_pos_of_isPosNormal {x : Float} (h : x.IsPosNormal) : 0 < x.toRat := by
-  rw [toRat_of_isPosNormal h]
-  positivity
 
 /-! ### The bit pattern of the guess -/
 
@@ -140,16 +97,6 @@ theorem rsqrtGuess_spec {x : Float} (hx : x.IsPosNormal) :
   · -- Case C: odd exponent; `x · y₀² = X · Y² / 2^158`
     rw [mul_two_zpow_sq _ _ (s := 158) (by omega)]
     exact caseC_bounds_nat hm rfl (by omega)
-
-/-- The lower bound of `rsqrtGuess_spec`. -/
-theorem le_toRat_mul_rsqrtGuess_sq {x : Float} (hx : x.IsPosNormal) :
-    233 / 250 ≤ x.toRat * (rsqrtGuess x).toRat ^ 2 :=
-  (rsqrtGuess_spec hx).1
-
-/-- The upper bound of `rsqrtGuess_spec`. -/
-theorem toRat_mul_rsqrtGuess_sq_le {x : Float} (hx : x.IsPosNormal) :
-    x.toRat * (rsqrtGuess x).toRat ^ 2 ≤ 107 / 100 :=
-  (rsqrtGuess_spec hx).2
 
 /-- `rsqrt x 0` is the bare guess. -/
 @[simp] theorem rsqrt_zero (x : Float) : rsqrt x 0 = rsqrtGuess x := rfl

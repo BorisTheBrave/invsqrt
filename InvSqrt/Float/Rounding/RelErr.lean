@@ -1,4 +1,4 @@
-import InvSqrt.Rounding.Zpow
+import InvSqrt.Float.Rounding.Zpow
 
 /-!
 # Value-level rounding predicates: `RoundedNormal` and `RelErr`

@@ -1,4 +1,4 @@
-import InvSqrt.Rounding.ValueSpec
+import InvSqrt.Float.Rounding.ValueSpec
 
 /-!
 # `mul` and `sub` on finite unpacked floats

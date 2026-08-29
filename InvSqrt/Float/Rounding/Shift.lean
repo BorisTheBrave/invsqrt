@@ -1,4 +1,4 @@
-import InvSqrt.Rounding.Zpow
+import InvSqrt.Float.Rounding.Zpow
 
 /-!
 # Shifting an exact mantissa and rounding to nearest even

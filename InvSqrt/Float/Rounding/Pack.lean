@@ -1,4 +1,4 @@
-import InvSqrt.Rounding.MulSub
+import InvSqrt.Float.Rounding.MulSub
 
 /-!
 # Lifting to `Float.Model`: packing normal floats

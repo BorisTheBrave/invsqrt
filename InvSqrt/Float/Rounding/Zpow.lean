@@ -1,6 +1,5 @@
 import Mathlib
-import InvSqrt.Basic
-import InvSqrt.Model
+import InvSqrt.Float.ToRat
 
 /-!
 # Powers of two in `ℚ`, and `Rat.abs`

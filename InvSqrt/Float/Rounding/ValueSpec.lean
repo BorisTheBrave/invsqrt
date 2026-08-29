@@ -1,5 +1,5 @@
-import InvSqrt.Rounding.RoundWithAccuracy
-import InvSqrt.Rounding.RelErr
+import InvSqrt.Float.Rounding.RoundWithAccuracy
+import InvSqrt.Float.Rounding.RelErr
 
 /-!
 # Value-level specification of `roundWithAccuracy`, `round` and `normalize`

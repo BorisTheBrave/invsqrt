@@ -1,4 +1,4 @@
-import InvSqrt.Rounding.Pack
+import InvSqrt.Float.Rounding.Pack
 
 /-!
 # Lifting to `Float`
@@ -11,7 +11,6 @@ import InvSqrt.Rounding.Pack
 
 * `Float.toRat_mul`, `Float.toRat_sub`: rounding-error specifications of `*` and `-` on `Float`
   in the normal range.
-* `Float.isPosNormal_unpack`: `unpack` of a positive normal `Float`, in terms of `toBits`.
 -/
 
 namespace Float
@@ -42,31 +41,5 @@ theorem toRat_sub {a b : Float} {s₁ s₂ : Sign} {m₁ m₂ : Nat} {e₁ e₂ 
       RoundedNormal (a.toRat - b.toRat).abs m' e' ∧
       RelErr (a.toRat - b.toRat) (a - b).toRat :=
   Float.Model.toRat_sub ha hb hlo hhi
-
-/-- A positive normal `Float` unpacks to a normal finite float with the expected fields:
-mantissa `2^52 + (bits % 2^52)` and exponent `bits / 2^52 - 1075`. -/
-theorem isPosNormal_unpack {x : Float} (h : x.IsPosNormal) :
-    x.toModel.unpack = .finite .positive (2 ^ 52 + x.toBits.toNat % 2 ^ 52)
-      ((x.toBits.toNat / 2 ^ 52 : Nat) - 1075 : Int) (by omega) := by
-  obtain ⟨hexp_lo, hexp_hi⟩ := h
-  simp only [UInt64.le_iff_toNat_le, UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow,
-    UInt64.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at hexp_lo hexp_hi
-  have hbits_lt := UInt64.toNat_lt x.toBits
-  -- the three fields of the bit pattern
-  have hE : expField x.toBits.toBitVec = x.toBits.toNat / 2 ^ 52 := by
-    unfold expField; simp only [UInt64.toNat_toBitVec]; omega
-  have hS : signField x.toBits.toBitVec = 0 := by
-    unfold signField; simp only [UInt64.toNat_toBitVec]; omega
-  have hM : manField x.toBits.toBitVec = x.toBits.toNat % 2 ^ 52 := by
-    unfold manField; simp only [UInt64.toNat_toBitVec]
-  show UnpackedFloat.unpack Format.binary64 x.toBits.toBitVec = _
-  rw [unpack_of_normal _ (by omega) (by omega)]
-  have hsign :
-      Sign.ofBitVec (unpackSign (spec := Format.binary64) x.toBits.toBitVec) = .positive := by
-    have : unpackSign (spec := Format.binary64) x.toBits.toBitVec = 0#1 :=
-      BitVec.eq_of_toNat_eq (by rw [toNat_unpackSign, hS]; rfl)
-    rw [this]; rfl
-  rw [hsign]
-  exact finite_congr (by rw [hM]) (by rw [hE]) _
 
 end Float

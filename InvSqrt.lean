@@ -1,8 +1,11 @@
 import InvSqrt.Basic
-import InvSqrt.Model
-import InvSqrt.Cubic
-import InvSqrt.Guess
+import InvSqrt.Algebra.Cubic
 import InvSqrt.Analysis.RelApprox
 import InvSqrt.Analysis.Newton
-import InvSqrt.Rounding
+import InvSqrt.Float.Model.Fields
+import InvSqrt.Float.ToRat
+import InvSqrt.Float.Normal
+import InvSqrt.Float.Rounding
+import InvSqrt.Float.Ops
+import InvSqrt.Guess
 import InvSqrt.Rsqrt

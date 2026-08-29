@@ -1,4 +1,4 @@
-import InvSqrt.Rounding.Shift
+import InvSqrt.Float.Rounding.Shift
 
 /-!
 # Integer-level specification of `roundWithAccuracy` for `binary64`

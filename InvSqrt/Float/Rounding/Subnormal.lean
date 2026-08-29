@@ -1,4 +1,4 @@
-import InvSqrt.Rounding.Pack
+import InvSqrt.Float.Rounding.Pack
 
 /-!
 # Rounding into the top subnormal binade

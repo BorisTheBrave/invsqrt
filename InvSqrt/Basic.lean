@@ -1,12 +1,10 @@
 import Init.Data.Float
-import Init.Data.Rat
 
 /-!
 # The fast inverse square root: definitions
 
 This file defines the "Carmack" (Quake III) fast inverse square root for IEEE `binary64`
-(`Float`), using the 64-bit magic constant `0x5FE6EB50C7B537A9` [Robertson 2012], together
-with the exact rational semantics of `Float` needed to state its correctness.
+(`Float`), using the 64-bit magic constant `0x5FE6EB50C7B537A9` [Robertson 2012].
 
 ## Main definitions
 
@@ -14,9 +12,6 @@ with the exact rational semantics of `Float` needed to state its correctness.
 * `Float.rsqrtGuess x`: the bit hack `ofBits (rsqrtMagic - (toBits x >>> 1))`.
 * `Float.rsqrtNewton x y`: one Newton–Raphson step `y * (1.5 - 0.5 * x * y * y)`.
 * `Float.rsqrt x n`: the guess followed by `n` Newton steps (default `1`).
-* `Float.IsPosNormal x`: `x` is a positive normal number.
-* `Float.Model.UnpackedFloat.toRat`, `Float.Model.toRat`, `Float.toRat`: the exact rational
-  value of a float (with junk value `0` on `NaN` and `±∞`).
 
 ## References
 
@@ -44,39 +39,4 @@ def rsqrtNewton (x y : Float) : Float :=
 def rsqrt (x : Float) (n : Nat := 1) : Float :=
   n.repeat (rsqrtNewton x) (rsqrtGuess x)
 
-/-- A `Float` is a *positive normal* number if its sign bit is clear and its biased exponent
-field lies in `[1, 2046]`, i.e. it is neither `±0`, subnormal, `±∞`, `NaN`, nor negative. -/
-def IsPosNormal (x : Float) : Prop :=
-  (1 : UInt64) ≤ x.toBits >>> 52 ∧ x.toBits >>> 52 ≤ (2046 : UInt64)
-
-instance : DecidablePred IsPosNormal := fun _ => inferInstanceAs (Decidable (_ ∧ _))
-
 end Float
-
-namespace Float.Model
-
-namespace UnpackedFloat
-
-/-- The exact rational value of an unpacked float, with junk value `0` on `NaN` and `±∞`. -/
-def toRat : UnpackedFloat → Rat
-  | .finite s m e _ => (s.apply m : Rat) * 2 ^ e
-  | _ => 0
-
-@[simp] theorem toRat_finite (s m e h) :
-    toRat (.finite s m e h) = (s.apply m : Rat) * 2 ^ e := rfl
-
-@[simp] theorem toRat_zero (s) : toRat (.zero s) = 0 := rfl
-
-@[simp] theorem toRat_infinity (s) : toRat (.infinity s) = 0 := rfl
-
-@[simp] theorem toRat_notANumber : toRat .notANumber = 0 := rfl
-
-end UnpackedFloat
-
-/-- The exact rational value of a `Float.Model`, with junk value `0` on `NaN` and `±∞`. -/
-def toRat (f : Float.Model) : Rat := f.unpack.toRat
-
-end Float.Model
-
-/-- The exact rational value of a `Float`, with junk value `0` on `NaN` and `±∞`. -/
-def Float.toRat (x : Float) : Rat := x.toModel.toRat
