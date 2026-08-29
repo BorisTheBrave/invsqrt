@@ -15,9 +15,9 @@ info: 'Float.isPosNormal_rsqrtGuess' depends on axioms: [propext, Classical.choi
 #guard_msgs in #print axioms Float.isPosNormal_rsqrtGuess
 
 /--
-info: 'Float.rsqrtGuess_ratNewton_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'Float.rsqrtGuess_newtonStep_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs in #print axioms Float.rsqrtGuess_ratNewton_spec
+#guard_msgs in #print axioms Float.rsqrtGuess_newtonStep_spec
 
 /--
 info: 'InvSqrt.newton_float_bounds' depends on axioms: [propext, Classical.choice, Quot.sound]

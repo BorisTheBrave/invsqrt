@@ -1,6 +1,7 @@
 import Mathlib
+import InvSqrt.Guess
 import InvSqrt.Rounding
-import InvSqrt.NewtonError
+import InvSqrt.Analysis.Newton
 
 /-!
 # End-to-end correctness of `Float.rsqrt`
@@ -208,6 +209,14 @@ theorem sub_spec {a b : Float} (ha : a.IsPosNormal) (hb : b.IsPosNormal)
 
 /-! ### The main theorem -/
 
+/-- The guess followed by one *exact* Newton step: `249/250 ≤ x · y₁² ≤ 1`. -/
+theorem rsqrtGuess_newtonStep_spec {x : Float} (hx : x.IsPosNormal) :
+    249 / 250 ≤ x.toRat * newtonStep x.toRat (rsqrtGuess x).toRat ^ 2 ∧
+      x.toRat * newtonStep x.toRat (rsqrtGuess x).toRat ^ 2 ≤ 1 := by
+  obtain ⟨h1, h2⟩ := rsqrtGuess_spec hx
+  rw [mul_newtonStep_sq]
+  exact newton_poly_bounds h1 h2
+
 /-- `rsqrt x` with the default single Newton step is `rsqrtNewton x (rsqrtGuess x)`. -/
 theorem rsqrt_one (x : Float) : rsqrt x = rsqrtNewton x (rsqrtGuess x) := rfl
 
@@ -250,8 +259,8 @@ theorem rsqrt_spec {x : Float} (hx : x.IsPosNormal) :
     have hle := not_lt.mp hle
     have : (2 ^ 1000 : ℚ) ^ 2 * (1 / 2 ^ 1022) ≤ y.toRat ^ 2 * x.toRat := by gcongr
     nlinarith
-  have hε0 := one_sub_eps_nonneg
-  have hε1 := one_add_eps_nonneg
+  have hε0 : 0 ≤ 1 - eps := by norm_num [eps]
+  have hε1 : 0 ≤ 1 + eps := by norm_num [eps]
   have hε2 : 0 ≤ 1 - 2 * eps := by norm_num [eps]
   -- Step 1: `a = 0.5 * x` (possibly subnormal)
   obtain ⟨ha_fin, ha⟩ := half_spec hx
