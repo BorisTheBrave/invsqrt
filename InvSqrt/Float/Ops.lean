@@ -17,6 +17,7 @@ operands' ranges and the rounding range `[1 - eps, 1 + eps]`.
 * `Float.mul_spec`, `Float.sub_spec`: one rounded operation.
 * `Float.half_spec`: `0.5 * x` for positive normal `x`; the result may be subnormal, with rounding
   range `[1 - 2 eps, 1 + 2 eps]`.
+* `Float.toRange`: a float used as an operand, tracked exactly.
 * `Float.mul_approx`, `Float.sub_const_approx`: rounded operations on tracked values.
 -/
 
@@ -127,15 +128,25 @@ theorem half_spec {x : Float} (hx : x.IsPosNormal) :
     exact ⟨by rw [this]; norm_num, by linarith [eps_pos], by rw [this]; linarith,
       by rw [this]; linarith⟩
 
-/-! ### Tracked operations -/
+/-- A float used directly as an operand is exact: it lies in the range `[1, 1]` of its own value. -/
+theorem toRange (y : Float) : RelRange 1 1 y.toRat y.toRat := RelRange.exact
+
+/-! ### Tracked operations
+
+The side conditions (nonnegativity of the ideal values, the ranges staying within `[1/2, 2]`, the
+ideal result staying comfortably inside the normal range) are auto-params: they are discharged at
+the call site by `positivity`, `norm_num [eps]` and `linarith`, and only need to be spelled out
+when those fail. -/
 
 /-- **Rounded multiplication of tracked values.** If `a ∈ [lo₁, hi₁] · A` and `b ∈ [lo₂, hi₂] · B`
 with `A·B ∈ [2⁻¹⁰²¹, 2¹⁰²²]` and ranges within `[1/2, 2]`, then `a * b` is positive normal and lies
 in `[lo₁ lo₂ (1 - eps), hi₁ hi₂ (1 + eps)] · (A·B)`. -/
 theorem mul_approx {a b : Float} {A B lo₁ hi₁ lo₂ hi₂ : ℚ} (ha : a.IsPosFinite) (hb : b.IsPosNormal)
-    (hA : RelRange lo₁ hi₁ A a.toRat) (hB : RelRange lo₂ hi₂ B b.toRat) (hA0 : 0 ≤ A) (hB0 : 0 ≤ B)
-    (hlo : 1 / 2 ≤ lo₁ * lo₂) (hhi : hi₁ * hi₂ ≤ 2)
-    (hAB_lo : 1 / 2 ^ 1021 ≤ A * B) (hAB_hi : A * B < 2 ^ 1022) :
+    (hA : RelRange lo₁ hi₁ A a.toRat) (hB : RelRange lo₂ hi₂ B b.toRat)
+    (hA0 : 0 ≤ A := by first | positivity | linarith)
+    (hB0 : 0 ≤ B := by first | positivity | linarith)
+    (hlo : 1 / 2 ≤ lo₁ * lo₂ := by norm_num [eps]) (hhi : hi₁ * hi₂ ≤ 2 := by norm_num [eps])
+    (hAB_lo : 1 / 2 ^ 1021 ≤ A * B := by linarith) (hAB_hi : A * B < 2 ^ 1022 := by linarith) :
     (a * b).IsPosNormal ∧
       RelRange (lo₁ * lo₂ * (1 - eps)) (hi₁ * hi₂ * (1 + eps)) (A * B) (a * b).toRat := by
   have hprod := hA.mul hB hA0 hB0
@@ -147,10 +158,12 @@ theorem mul_approx {a b : Float} {A B lo₁ hi₁ lo₂ hi₂ : ℚ} (ha : a.IsP
 `[1 - (hi - 1) r, 1 + (1 - lo) r]` of `C - B`, where `r = u / (C - u)` is the conditioning of
 the subtraction; then rounding multiplies the range by `[1 - eps, 1 + eps]`. -/
 theorem sub_const_approx {c b : Float} {C B u lo hi : ℚ} (hc : c.IsPosNormal) (hb : b.IsPosNormal)
-    (hC : c.toRat = C) (hB : RelRange lo hi B b.toRat) (hB0 : 0 ≤ B) (hBu : B ≤ u) (huC : u < C)
-    (hlo : lo ≤ 1) (hhi : 1 ≤ hi) (hlo' : 1 / 2 ≤ 1 - (hi - 1) * (u / (C - u)))
-    (hhi' : 1 + (1 - lo) * (u / (C - u)) ≤ 2)
-    (hCB_lo : 1 / 2 ^ 1021 ≤ C - B) (hCB_hi : C - B < 2 ^ 1022) :
+    (hC : c.toRat = C) (hB : RelRange lo hi B b.toRat) (hBu : B ≤ u)
+    (hB0 : 0 ≤ B := by first | positivity | linarith) (huC : u < C := by norm_num)
+    (hlo : lo ≤ 1 := by norm_num [eps]) (hhi : 1 ≤ hi := by norm_num [eps])
+    (hlo' : 1 / 2 ≤ 1 - (hi - 1) * (u / (C - u)) := by norm_num [eps])
+    (hhi' : 1 + (1 - lo) * (u / (C - u)) ≤ 2 := by norm_num [eps])
+    (hCB_lo : 1 / 2 ^ 1021 ≤ C - B := by linarith) (hCB_hi : C - B < 2 ^ 1022 := by linarith) :
     (c - b).IsPosNormal ∧
       RelRange ((1 - (hi - 1) * (u / (C - u))) * (1 - eps))
         ((1 + (1 - lo) * (u / (C - u))) * (1 + eps)) (C - B) (c - b).toRat := by

@@ -88,18 +88,17 @@ theorem rsqrt_spec {x : Float} (hx : x.IsPosNormal) :
   generalize rsqrtGuess x = y at *
   have x_pos := toRat_pos_of_isPosNormal hx
   have y_pos := toRat_pos_of_isPosNormal y_normal
+  -- `y` itself is used as an operand three times; it is exact, i.e. in the range `[1, 1]` of itself.
+  have y_range := y.toRange
   -- `a = 0.5 * x`:  `a ∈ [1 - 2ε, 1 + 2ε] · (x/2)` (`a` may be subnormal).
   obtain ⟨a_finite, a_range⟩ := half_spec hx
   -- `b = a * y`:  `b ≈ x/2 · y`, an ideal value in `[2⁻¹⁰²¹, 2⁹⁹⁹]`.
-  obtain ⟨b_normal, b_range⟩ := mul_approx a_finite y_normal a_range RelRange.exact
-    (by positivity) y_pos.le (by norm_num [eps]) (by norm_num [eps]) (by linarith) (by linarith)
+  obtain ⟨b_normal, b_range⟩ := mul_approx a_finite y_normal a_range y_range
   -- `c = b * y`:  `c ≈ x/2 · y · y = t/2 ∈ [0.466, 0.535]`.
-  obtain ⟨c_normal, c_range⟩ := mul_approx b_normal.isPosFinite y_normal b_range RelRange.exact
-    (by positivity) y_pos.le (by norm_num [eps]) (by norm_num [eps]) (by linarith) (by linarith)
+  obtain ⟨c_normal, c_range⟩ := mul_approx b_normal.isPosFinite y_normal b_range y_range
   -- `d = 1.5 - c`:  `d ≈ 3/2 - t/2`; the subtraction is well conditioned since `t/2 ≤ 0.535`.
   obtain ⟨d_normal, d_range⟩ := sub_const_approx (u := 107 / 200) isPosNormal_threeHalves c_normal
-    toRat_threeHalves c_range (by positivity) (by linarith) (by norm_num) (by norm_num [eps])
-    (by norm_num [eps]) (by norm_num [eps]) (by norm_num [eps]) (by linarith) (by linarith)
+    toRat_threeHalves c_range (by linarith)
   -- `y₁ = y * d`:  `y₁ ≈ y (3/2 - t/2)`, an ideal value in `[2⁻¹⁰²¹, 2¹⁰⁰¹]`.
   have yd_lo : 1 / 2 ^ 1021 ≤ y.toRat * (3 / 2 - x.toRat / 2 * y.toRat * y.toRat) := by
     nlinarith [mul_le_mul_of_nonneg_left
@@ -107,8 +106,8 @@ theorem rsqrt_spec {x : Float} (hx : x.IsPosNormal) :
   have yd_hi : y.toRat * (3 / 2 - x.toRat / 2 * y.toRat * y.toRat) < 2 ^ 1022 := by
     nlinarith [mul_le_mul_of_nonneg_left
       (show 3 / 2 - x.toRat / 2 * y.toRat * y.toRat ≤ (11 : ℚ) / 10 by linarith) y_pos.le]
-  obtain ⟨-, y₁_range⟩ := mul_approx y_normal.isPosFinite d_normal RelRange.exact d_range y_pos.le
-    (by linarith) (by norm_num [eps]) (by norm_num [eps]) yd_lo yd_hi
+  obtain ⟨-, y₁_range⟩ := mul_approx y_normal.isPosFinite d_normal y_range d_range
+    (hAB_lo := yd_lo) (hAB_hi := yd_hi)
   -- Conclude: `x y₁² ∈ [L² · 249/250, H²]` with `L, H` concrete products of `1 ± k ε`.
   obtain ⟨h_lo, h_hi⟩ := newton_float_bounds x_pos.le y_pos.le t_lo t_hi (y₁_range.congr (by ring))
   norm_num [eps] at h_lo h_hi ⊢
