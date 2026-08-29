@@ -81,7 +81,7 @@ theorem rsqrtGuess_spec {x : Float} (hx : x.IsPosNormal) :
       x.toRat * (rsqrtGuess x).toRat ^ 2 ≤ 107 / 100 := by
   have hy := isPosNormal_rsqrtGuess hx
   obtain ⟨hE_lo, hE_hi⟩ := hx.toNat_div
-  rw [toRat_of_isPosNormal hx, toRat_of_isPosNormal hy, toBits_rsqrtGuess hx,
+  rw [hx.toRat_eq, hy.toRat_eq, toBits_rsqrtGuess hx,
     toNat_rsqrtGuessBits hx]
   generalize hn : x.toBits.toNat = n at *
   have hm : n % 2 ^ 52 < 2 ^ 52 := Nat.mod_lt _ (by decide)

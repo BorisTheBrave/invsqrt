@@ -49,10 +49,10 @@ theorem magnitude_of_bounds {x y : Float} (hx : x.IsPosNormal) (hy : y.IsPosNorm
     (ht_lo : 233 / 250 ≤ x.toRat * y.toRat ^ 2) (ht_hi : x.toRat * y.toRat ^ 2 ≤ 107 / 100) :
     (1 / 2 ^ 1020 ≤ x.toRat * y.toRat ∧ x.toRat * y.toRat < 2 ^ 1000) ∧
       (1 / 2 ^ 1020 ≤ y.toRat ∧ y.toRat < 2 ^ 1000) := by
-  have hx_pos := toRat_pos_of_isPosNormal hx
-  have hy_pos := toRat_pos_of_isPosNormal hy
-  have hx_lo := toRat_ge_of_isPosNormal hx
-  have hx_hi := toRat_lt_of_isPosNormal hx
+  have hx_pos := hx.toRat_pos
+  have hy_pos := hy.toRat_pos
+  have hx_lo := hx.toRat_ge
+  have hx_hi := hx.toRat_lt
   refine ⟨⟨?_, ?_⟩, ?_, ?_⟩
   · apply (pow_le_pow_iff_left₀ (by positivity) (by positivity) two_ne_zero).1
     calc (1 / 2 ^ 1020 : ℚ) ^ 2 ≤ 1 / 2 ^ 1022 * (233 / 250) := by norm_num
@@ -82,8 +82,8 @@ theorem rsqrtNewton_spec {x y : Float} (x_normal : x.IsPosNormal) (y_normal : y.
       RelApprox (5 * eps) (y.toRat * (3 / 2 - x.toRat * y.toRat ^ 2 / 2))
         (rsqrtNewton x y).toRat := by
   obtain ⟨⟨xy_lo, xy_hi⟩, y_lo, y_hi⟩ := magnitude_of_bounds x_normal y_normal xyy_lo xyy_hi
-  have x_pos := toRat_pos_of_isPosNormal x_normal
-  have y_pos := toRat_pos_of_isPosNormal y_normal
+  have x_pos := x_normal.toRat_pos
+  have y_pos := y_normal.toRat_pos
   have y_approx := y.relApprox_self
   unfold rsqrtNewton
   -- `a = 0.5 * x`:  `a ≈ x/2` (`a` may be subnormal).
@@ -125,8 +125,8 @@ theorem rsqrt_spec {x : Float} (x_normal : x.IsPosNormal) :
   obtain ⟨-, y₁_approx⟩ := rsqrtNewton_spec x_normal y_normal xyy_lo xyy_hi
   -- Since `y` was a good approximation of `1/√x`, `y₁` is an even better one:
   -- `x y₁² ∈ [(1 - 5ε)² · 249/250, (1 + 5ε)²]`.
-  obtain ⟨h_lo, h_hi⟩ := newton_float_bounds (toRat_pos_of_isPosNormal x_normal).le
-    (toRat_pos_of_isPosNormal y_normal).le xyy_lo xyy_hi y₁_approx (by linarith [eps_le])
+  obtain ⟨h_lo, h_hi⟩ := newton_float_bounds (x_normal.toRat_pos).le
+    (y_normal.toRat_pos).le xyy_lo xyy_hi y₁_approx (by linarith [eps_le])
   norm_num [eps] at h_lo h_hi ⊢
   constructor <;> linarith
 

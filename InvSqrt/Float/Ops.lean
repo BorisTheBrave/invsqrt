@@ -61,9 +61,9 @@ theorem mul_spec {a b : Float} (ha : a.IsPosFinite) (hb : b.IsPosNormal)
     (a * b).IsPosNormal ∧ RelApprox eps (a.toRat * b.toRat) (a * b).toRat := by
   obtain ⟨hr_lo, hr_hi⟩ := h.abs
   obtain ⟨m₁, e₁, h₁, ha⟩ := ha
-  obtain ⟨m, e, h', hu, hR, hr⟩ := toRat_mul ha (isPosNormal_unpack hb)
+  obtain ⟨m, e, h', hu, hR, hr⟩ := toRat_mul ha hb.unpack_eq
     (le_trans (Nat.le_add_right _ _) (Nat.le_mul_of_pos_left _ h₁)) hr_lo hr_hi
-  exact ⟨isPosNormal_of_unpack hu hR.mant_lo hR.mant_hi, relApprox_of_relErr h.pos hr⟩
+  exact ⟨isPosNormal_of_unpack hu hR.mant_lo hR.exp_lo, relApprox_of_relErr h.pos hr⟩
 
 /-- **Rounded subtraction.** If `a, b` are positive normal and the exact difference is positive
 and in the normal range, then `a - b` is positive normal and a `RelApprox eps` of the exact
@@ -73,7 +73,7 @@ theorem sub_spec {a b : Float} (ha : a.IsPosNormal) (hb : b.IsPosNormal)
     (a - b).IsPosNormal ∧ RelApprox eps (a.toRat - b.toRat) (a - b).toRat := by
   obtain ⟨hr_lo, hr_hi⟩ := h.abs
   obtain ⟨s, m, e, h', hu, hR, hr⟩ :=
-    toRat_sub (isPosNormal_unpack ha) (isPosNormal_unpack hb) hr_lo hr_hi
+    toRat_sub ha.unpack_eq hb.unpack_eq hr_lo hr_hi
   have hpos : 0 < a.toRat - b.toRat := h.pos
   -- the result is positive, so its sign is `positive`
   have hs : s = .positive := by
@@ -89,25 +89,25 @@ theorem sub_spec {a b : Float} (ha : a.IsPosNormal) (hb : b.IsPosNormal)
       linarith
     · rfl
   subst hs
-  exact ⟨isPosNormal_of_unpack hu hR.mant_lo hR.mant_hi, relApprox_of_relErr hpos hr⟩
+  exact ⟨isPosNormal_of_unpack hu hR.mant_lo hR.exp_lo, relApprox_of_relErr hpos hr⟩
 
 /-- **Halving.** For positive normal `x`, `0.5 * x` is positive (normal, or subnormal when `x` is
 in the bottom binade) and approximates `x / 2` to within `2 * eps` (half a subnormal ulp is
 `2⁻⁵² · x/2`). -/
 theorem half_spec {x : Float} (hx : x.IsPosNormal) :
     (0.5 * x).IsPosFinite ∧ RelApprox (2 * eps) (x.toRat / 2) (0.5 * x).toRat := by
-  have hx_pos := toRat_pos_of_isPosNormal hx
-  have hx_lo := toRat_ge_of_isPosNormal hx
+  have hx_pos := hx.toRat_pos
+  have hx_lo := hx.toRat_ge
   rcases le_or_gt (1 / 2 ^ 1021) x.toRat with h_normal | h_bottom
   · -- `x ≥ 2⁻¹⁰²¹`: the product `x/2` is normal
     obtain ⟨h_norm, h⟩ := mul_spec isPosNormal_half.isPosFinite hx
-      ⟨by rw [toRat_half]; linarith, by rw [toRat_half]; nlinarith [toRat_lt_of_isPosNormal hx]⟩
+      ⟨by rw [toRat_half]; linarith, by rw [toRat_half]; nlinarith [hx.toRat_lt]⟩
     rw [toRat_half, one_div_mul_eq_div] at h
     exact ⟨h_norm.isPosFinite, h.mono (by linarith [eps_pos]) (by positivity)⟩
   · -- `x ∈ [2⁻¹⁰²², 2⁻¹⁰²¹)`: the product `x/2 ∈ [2⁻¹⁰²³, 2⁻¹⁰²²)` is subnormal
     have hprod_pos : 0 < (0.5 : Float).toRat * x.toRat := by rw [toRat_half]; positivity
     obtain ⟨m, e, h, hu, -, -, -, -, herr⟩ := toRat_mul_subnormal
-      (isPosNormal_unpack isPosNormal_half) (isPosNormal_unpack hx)
+      isPosNormal_half.unpack_eq hx.unpack_eq
       (le_trans (Nat.le_add_right _ _) (Nat.le_mul_of_pos_right _ (by omega)))
       (by rw [Rat.abs_of_nonneg hprod_pos.le, toRat_half]; norm_num [zpow_neg]; linarith)
       (by rw [Rat.abs_of_nonneg hprod_pos.le, toRat_half]; norm_num [zpow_neg]; linarith)
