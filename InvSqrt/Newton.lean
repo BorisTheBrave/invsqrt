@@ -1,3 +1,4 @@
+import Mathlib.Tactic
 import InvSqrt.Guess
 
 /-!
@@ -11,6 +12,7 @@ The identity behind this is `t (3/2 - t/2)² = 1 - (t - 1)² (3 - (t - 1)) / 4`.
 
 ## Main results
 
+* `InvSqrt.newton_poly_identity`: the identity above.
 * `InvSqrt.newton_poly_bounds`: the polynomial bound above.
 * `Float.rsqrtGuess_ratNewton_spec`: `249/250 ≤ x · y₁² ≤ 1` for the guess followed by one exact
   Newton step.
@@ -22,14 +24,24 @@ are not accounted for here.
 
 namespace InvSqrt
 
+/-- The Newton polynomial in terms of the error `e = t - 1`: `t (3/2 - t/2)² = 1 - e² (3 - e)/4`. -/
+theorem newton_poly_identity (t : Rat) :
+    t * (3 / 2 - t / 2) ^ 2 = 1 - (t - 1) ^ 2 * (3 - (t - 1)) / 4 := by
+  ring
+
+/-- If `t ∈ [233/250, 107/100]` then `t (3/2 - t/2)² ∈ [249/250, 1]`. -/
 theorem newton_poly_bounds {t : Rat} (h1 : 233 / 250 ≤ t) (h2 : t ≤ 107 / 100) :
     249 / 250 ≤ t * (3 / 2 - t / 2) ^ 2 ∧ t * (3 / 2 - t / 2) ^ 2 ≤ 1 := by
-  have hA : 0 ≤ (107 / 100 - t) * (t - 233 / 250) := Rat.mul_nonneg (by grind) (by grind)
-  have hsq : 0 ≤ 49 / 10000 - (t - 1) ^ 2 := by grind
-  have hB : 0 ≤ (49 / 10000 - (t - 1) ^ 2) * (3 - (t - 1)) := Rat.mul_nonneg hsq (by grind)
-  have hC : 0 ≤ (t - 1) ^ 2 * (3 - (t - 1)) :=
-    Rat.mul_nonneg Lean.Grind.OrderedRing.sq_nonneg (by grind)
-  constructor <;> grind
+  rw [newton_poly_identity]
+  -- the error `e = t - 1` satisfies `|e| ≤ 7/100`, so `e² ≤ 49/10000` and `3 - e ≥ 0`
+  have he_sq : (t - 1) ^ 2 ≤ 49 / 10000 := by nlinarith
+  have hcubic_nonneg : 0 ≤ 3 - (t - 1) := by linarith
+  constructor
+  · -- `e² (3 - e) ≤ (49/10000) · (3 - e) ≤ (49/10000) · (3 + 17/250) < 4/250`
+    have := mul_le_mul_of_nonneg_right he_sq hcubic_nonneg
+    linarith
+  · have := mul_nonneg (sq_nonneg (t - 1)) hcubic_nonneg
+    linarith
 
 end InvSqrt
 
@@ -40,9 +52,10 @@ open InvSqrt
 /-- The exact Newton step `y ↦ y (3/2 - x/2 · y²)` for `1/√x`, on rationals. -/
 def ratNewton (x y : Rat) : Rat := y * (3 / 2 - x / 2 * y ^ 2)
 
+/-- `x · y₁²` after one exact Newton step depends only on `t = x · y₀²`: it is `t (3/2 - t/2)²`. -/
 theorem mul_ratNewton_sq (x y : Rat) :
     x * ratNewton x y ^ 2 = (x * y ^ 2) * (3 / 2 - (x * y ^ 2) / 2) ^ 2 := by
-  unfold ratNewton; grind
+  unfold ratNewton; ring
 
 /-- **Fast inverse square root, one exact Newton step.** For positive normal `x`, the guess
 `y₀ = rsqrtGuess x` followed by one exact Newton step `y₁` satisfies `249/250 ≤ x · y₁² ≤ 1`,

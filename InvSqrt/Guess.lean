@@ -1,3 +1,4 @@
+import Mathlib.Tactic
 import InvSqrt.Basic
 import InvSqrt.Model
 import InvSqrt.Cubic
@@ -37,17 +38,20 @@ open Float.Model Float.Model.UnpackedFloat InvSqrt
 
 /-! ### Positive normal floats -/
 
+/-- `IsPosNormal` in terms of the biased exponent `toBits x / 2^52` as a natural number. -/
 theorem IsPosNormal.toNat_div {x : Float} (h : x.IsPosNormal) :
     1 ≤ x.toBits.toNat / 2 ^ 52 ∧ x.toBits.toNat / 2 ^ 52 ≤ 2046 := by
-  obtain ⟨h1, h2⟩ := h
-  simp [UInt64.le_iff_toNat_le, UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow] at h1 h2
+  obtain ⟨hE_lo, hE_hi⟩ := h
+  simp [UInt64.le_iff_toNat_le, UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow] at hE_lo hE_hi
   omega
 
-theorem isPosNormal_of_toNat_div {x : Float} (h1 : 1 ≤ x.toBits.toNat / 2 ^ 52)
-    (h2 : x.toBits.toNat / 2 ^ 52 ≤ 2046) : x.IsPosNormal := by
+/-- Converse of `IsPosNormal.toNat_div`. -/
+theorem isPosNormal_of_toNat_div {x : Float} (hE_lo : 1 ≤ x.toBits.toNat / 2 ^ 52)
+    (hE_hi : x.toBits.toNat / 2 ^ 52 ≤ 2046) : x.IsPosNormal := by
   constructor <;>
     simp [UInt64.le_iff_toNat_le, UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow] <;> omega
 
+/-- `unpack` of the model of `x` is `unpack` of its bit pattern. -/
 theorem unpack_toModel (x : Float) :
     x.toModel.unpack = UnpackedFloat.unpack Format.binary64 x.toBits.toBitVec := rfl
 
@@ -56,7 +60,7 @@ theorem unpack_toModel (x : Float) :
 theorem toRat_of_isPosNormal {x : Float} (h : x.IsPosNormal) :
     x.toRat = ((2 ^ 52 + x.toBits.toNat % 2 ^ 52 : Nat) : Rat) *
       2 ^ ((x.toBits.toNat / 2 ^ 52 : Nat) - 1075 : Int) := by
-  obtain ⟨h1, h2⟩ := h.toNat_div
+  obtain ⟨hE_lo, hE_hi⟩ := h.toNat_div
   have hlt := UInt64.toNat_lt x.toBits
   have hE : expField x.toBits.toBitVec = x.toBits.toNat / 2 ^ 52 := by
     unfold expField; simp only [UInt64.toNat_toBitVec]; omega
@@ -72,14 +76,14 @@ theorem toRat_of_isPosNormal {x : Float} (h : x.IsPosNormal) :
 /-- A positive normal float has positive value. -/
 theorem toRat_pos_of_isPosNormal {x : Float} (h : x.IsPosNormal) : 0 < x.toRat := by
   rw [toRat_of_isPosNormal h]
-  exact Rat.mul_pos (Rat.natCast_pos.mpr (by omega)) (Rat.zpow_pos (by decide))
+  positivity
 
 /-! ### The bit pattern of the guess -/
 
 /-- The bits of the guess, as a natural number: `0x5FE6EB50C7B537A9 - toBits x / 2`. -/
 theorem toNat_rsqrtGuessBits {x : Float} (h : x.IsPosNormal) :
     (rsqrtMagic - (x.toBits >>> 1)).toNat = 0x5FE6EB50C7B537A9 - x.toBits.toNat / 2 := by
-  obtain ⟨_, h2⟩ := h.toNat_div
+  obtain ⟨_, hE_hi⟩ := h.toNat_div
   rw [UInt64.toNat_sub_of_le]
   · simp [rsqrtMagic, UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow]
   · simp [rsqrtMagic, UInt64.le_iff_toNat_le, UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow]
@@ -89,7 +93,7 @@ theorem toNat_rsqrtGuessBits {x : Float} (h : x.IsPosNormal) :
 `rsqrtMagic - (toBits x >>> 1)`. -/
 theorem toBits_rsqrtGuess {x : Float} (h : x.IsPosNormal) :
     (rsqrtGuess x).toBits = rsqrtMagic - (x.toBits >>> 1) := by
-  obtain ⟨h1, h2⟩ := h.toNat_div
+  obtain ⟨hE_lo, hE_hi⟩ := h.toNat_div
   have hw := toNat_rsqrtGuessBits h
   have hE : expField (rsqrtMagic - (x.toBits >>> 1)).toBitVec =
       (0x5FE6EB50C7B537A9 - x.toBits.toNat / 2) / 2 ^ 52 := by
@@ -101,7 +105,7 @@ theorem toBits_rsqrtGuess {x : Float} (h : x.IsPosNormal) :
 /-- The guess of a positive normal float is again positive normal (its biased exponent lies in
 `[511, 1534]`). -/
 theorem isPosNormal_rsqrtGuess {x : Float} (h : x.IsPosNormal) : (rsqrtGuess x).IsPosNormal := by
-  obtain ⟨h1, h2⟩ := h.toNat_div
+  obtain ⟨hE_lo, hE_hi⟩ := h.toNat_div
   apply isPosNormal_of_toNat_div <;> rw [toBits_rsqrtGuess h, toNat_rsqrtGuessBits h] <;> omega
 
 /-! ### The main theorem -/
@@ -112,46 +116,36 @@ theorem rsqrtGuess_spec {x : Float} (hx : x.IsPosNormal) :
     233 / 250 ≤ x.toRat * (rsqrtGuess x).toRat ^ 2 ∧
       x.toRat * (rsqrtGuess x).toRat ^ 2 ≤ 107 / 100 := by
   have hy := isPosNormal_rsqrtGuess hx
-  obtain ⟨h1, h2⟩ := hx.toNat_div
+  obtain ⟨hE_lo, hE_hi⟩ := hx.toNat_div
   rw [toRat_of_isPosNormal hx, toRat_of_isPosNormal hy, toBits_rsqrtGuess hx,
     toNat_rsqrtGuessBits hx]
   generalize hn : x.toBits.toNat = n at *
   have hm : n % 2 ^ 52 < 2 ^ 52 := Nat.mod_lt _ (by decide)
-  have h466 : ((466 : Nat) : Rat) / ((500 : Nat) : Rat) = 233 / 250 := by decide +kernel
-  have h535 : ((535 : Nat) : Rat) / ((500 : Nat) : Rat) = 107 / 100 := by decide +kernel
-  rw [← h466, ← h535]
+  -- state the bounds as `466/500` and `535/500` so that both come from a single `D = 500`
+  rw [show (233 / 250 : Rat) = ((466 : Nat) : Rat) / ((500 : Nat) : Rat) by norm_num,
+    show (107 / 100 : Rat) = ((535 : Nat) : Rat) / ((500 : Nat) : Rat) by norm_num]
   -- split on the parity of the biased exponent `n / 2^52` and on the borrow
   rcases Nat.mod_two_eq_zero_or_one (n / 2 ^ 52) with hpar | hpar
   · rcases Nat.lt_or_ge 0x6EB50C7B537A9 (n % 2 ^ 52 / 2) with hb | hb
     · -- Case B: even exponent, borrow; `x · y₀² = X · Y² / 2^159`
-      refine bounds_of_nat_bounds (s := 159) (by decide) (by omega) ?_ ?_
-      · have := (caseB_bounds_nat hm hb rfl (Y := 2 ^ 52 + (0x5FE6EB50C7B537A9 - n / 2) % 2 ^ 52)
-          (by omega)).1
-        omega
-      · have := (caseB_bounds_nat hm hb rfl (Y := 2 ^ 52 + (0x5FE6EB50C7B537A9 - n / 2) % 2 ^ 52)
-          (by omega)).2
-        omega
+      obtain ⟨hlo, hhi⟩ := caseB_bounds_nat hm hb rfl
+        (Y := 2 ^ 52 + (0x5FE6EB50C7B537A9 - n / 2) % 2 ^ 52) (by omega)
+      exact bounds_of_nat_bounds (s := 159) (by decide) (by omega) (by omega) (by omega)
     · -- Case A: even exponent, no borrow; `x · y₀² = X · Y² / 2^157`
-      refine bounds_of_nat_bounds (s := 157) (by decide) (by omega) ?_ ?_
-      · have := (caseA_bounds_nat hm hb rfl (Y := 2 ^ 52 + (0x5FE6EB50C7B537A9 - n / 2) % 2 ^ 52)
-          (by omega)).1
-        omega
-      · have := (caseA_bounds_nat hm hb rfl (Y := 2 ^ 52 + (0x5FE6EB50C7B537A9 - n / 2) % 2 ^ 52)
-          (by omega)).2
-        omega
+      obtain ⟨hlo, hhi⟩ := caseA_bounds_nat hm hb rfl
+        (Y := 2 ^ 52 + (0x5FE6EB50C7B537A9 - n / 2) % 2 ^ 52) (by omega)
+      exact bounds_of_nat_bounds (s := 157) (by decide) (by omega) (by omega) (by omega)
   · -- Case C: odd exponent; `x · y₀² = X · Y² / 2^158`
-    refine bounds_of_nat_bounds (s := 158) (by decide) (by omega) ?_ ?_
-    · have := (caseC_bounds_nat hm rfl (Y := 2 ^ 52 + (0x5FE6EB50C7B537A9 - n / 2) % 2 ^ 52)
-        (by omega)).1
-      omega
-    · have := (caseC_bounds_nat hm rfl (Y := 2 ^ 52 + (0x5FE6EB50C7B537A9 - n / 2) % 2 ^ 52)
-        (by omega)).2
-      omega
+    obtain ⟨hlo, hhi⟩ := caseC_bounds_nat hm rfl
+      (Y := 2 ^ 52 + (0x5FE6EB50C7B537A9 - n / 2) % 2 ^ 52) (by omega)
+    exact bounds_of_nat_bounds (s := 158) (by decide) (by omega) (by omega) (by omega)
 
+/-- The lower bound of `rsqrtGuess_spec`. -/
 theorem le_toRat_mul_rsqrtGuess_sq {x : Float} (hx : x.IsPosNormal) :
     233 / 250 ≤ x.toRat * (rsqrtGuess x).toRat ^ 2 :=
   (rsqrtGuess_spec hx).1
 
+/-- The upper bound of `rsqrtGuess_spec`. -/
 theorem toRat_mul_rsqrtGuess_sq_le {x : Float} (hx : x.IsPosNormal) :
     x.toRat * (rsqrtGuess x).toRat ^ 2 ≤ 107 / 100 :=
   (rsqrtGuess_spec hx).2

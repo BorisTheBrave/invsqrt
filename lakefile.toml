@@ -11,3 +11,8 @@ root = "Main"
 
 [[lean_lib]]
 name = "Test"
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+rev = "v4.33.0"

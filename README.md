@@ -1,6 +1,6 @@
 # InvSqrt — the fast inverse square root, verified for `Float` in Lean 4
 
-A formal proof, in core Lean 4 (no Mathlib), that the "Carmack" / Quake III fast inverse square
+A formal proof in Lean 4 that the "Carmack" / Quake III fast inverse square
 root is correct for IEEE `binary64` (`Float`) — bit hack *and* floating-point Newton step,
 rounding errors included — using Lean's logical model of floating point, `Float.Model`
 (Lean ≥ 4.33).
@@ -41,7 +41,9 @@ Let `x.toRat : Rat` be the exact value of a `Float` (defined through `Float.Mode
   `y₁ = y₀ (3/2 − x/2 · y₀²)`, we have `249/250 ≤ x · y₁² ≤ 1`, i.e. `|y₁·√x − 1| < 0.002`.
 
 All results depend only on the standard axioms `propext`, `Classical.choice`, `Quot.sound`
-(checked in `Test.lean`; no `native_decide`/`ofReduceBool` in the proofs).
+(checked in `Test.lean`; no `native_decide`/`ofReduceBool` in the proofs). The development uses
+Mathlib for tactics (`nlinarith`, `positivity`, `gcongr`, `norm_num`) and basic order lemmas;
+the floating-point semantics come entirely from core Lean's `Float.Model`.
 
 * **`InvSqrt.newton_float_bounds`** — error propagation through the *floating-point* Newton
   step: if each of the five rounded operations in `rsqrtNewton` (`x/2`, `·y`, `·y`, `3/2 − ·`,
@@ -109,16 +111,18 @@ All results depend only on the standard axioms `propext`, `Classical.choice`, `Q
 | `InvSqrt/Guess.lean` | Main theorem `Float.rsqrtGuess_spec` |
 | `InvSqrt/Newton.lean` | Exact Newton step bound |
 | `InvSqrt/NewtonError.lean` | Rounding-error propagation through the floating-point Newton step |
-| `InvSqrt/Rounding.lean` | Round-to-nearest lemmas for `Float.Model`'s `mul`/`sub` (`Float.toRat_mul`, `Float.toRat_sub`) |
+| `InvSqrt/Rounding.lean`, `InvSqrt/Rounding/*.lean` | Round-to-nearest lemmas for `Float.Model`'s `mul`/`sub` (`Float.toRat_mul`, `Float.toRat_sub`): shift semantics, nearest-even rounding, value-level specs, `unpack ∘ pack`, lifting to `Float` |
 | `InvSqrt/Rsqrt.lean` | End-to-end theorem `Float.rsqrt_spec` |
 | `Test.lean` | Axiom audits and concrete sanity checks |
 | `Main.lean` | Comparator executable |
 
 ## Building and running
 
-Requires `elan`; the toolchain (`leanprover/lean4:v4.33.0`) is pinned in `lean-toolchain`.
+Requires `elan`; the toolchain (`leanprover/lean4:v4.33.0`) and Mathlib (tag `v4.33.0`) are
+pinned in `lean-toolchain` / `lake-manifest.json`.
 
 ```sh
+lake exe cache get    # download the prebuilt Mathlib oleans (once)
 lake build            # the library
 lake build Test       # axiom audits + sanity checks
 lake exe invsq 1000000  # comparator: sweeps random and structured inputs
