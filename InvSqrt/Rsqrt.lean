@@ -77,29 +77,37 @@ program `rsqrt x = y₀ * (1.5 - 0.5 * x * y₀ * y₀)` with `y₀ = rsqrtGuess
 
 Each intermediate is tracked as a relative range of its ideal value; the ranges multiply through
 the five operations, and the final numeric evaluation happens once, in the last line. -/
-theorem rsqrt_spec {x : Float} (hx : x.IsPosNormal) :
+theorem rsqrt_spec {x : Float} (x_normal : x.IsPosNormal) :
     249 / 250 - 1 / 2 ^ 48 ≤ x.toRat * (rsqrt x).toRat ^ 2 ∧
       x.toRat * (rsqrt x).toRat ^ 2 ≤ 1 + 1 / 2 ^ 48 := by
-  rw [rsqrt_one]; unfold rsqrtNewton
-  -- The guess `y`: `t = x y² ∈ [233/250, 107/100]`, and the magnitudes of `y` and `x y`.
-  obtain ⟨t_lo, t_hi⟩ := rsqrtGuess_spec hx
-  have y_normal := isPosNormal_rsqrtGuess hx
-  obtain ⟨⟨xy_lo, xy_hi⟩, y_lo, y_hi⟩ := rsqrtGuess_magnitude hx y_normal t_lo t_hi
+  rw [rsqrt_one]
+  -- Let y = rsqrtGuess x
+  -- Then `x y² ∈ [233/250, 107/100]`
+  -- and  `x y  ∈ [1/2 ^ 1020, 2 ^ 1000)`
+  -- and  `  y  ∈ [1/2 ^ 1020, 2 ^ 1000)`.
+  obtain ⟨xyy_lo, xyy_hi⟩ := rsqrtGuess_spec x_normal
+  have y_normal := isPosNormal_rsqrtGuess x_normal
+  obtain ⟨⟨xy_lo, xy_hi⟩, y_lo, y_hi⟩ := rsqrtGuess_magnitude x_normal y_normal xyy_lo xyy_hi
   generalize rsqrtGuess x = y at *
-  have x_pos := toRat_pos_of_isPosNormal hx
+  have x_pos := toRat_pos_of_isPosNormal x_normal
   have y_pos := toRat_pos_of_isPosNormal y_normal
-  -- `y` itself is used as an operand three times; it is exact, i.e. in the range `[1, 1]` of itself.
   have y_range := y.toRange
-  -- `a = 0.5 * x`:  `a ∈ [1 - 2ε, 1 + 2ε] · (x/2)` (`a` may be subnormal).
-  obtain ⟨a_finite, a_range⟩ := half_spec hx
-  -- `b = a * y`:  `b ≈ x/2 · y`, an ideal value in `[2⁻¹⁰²¹, 2⁹⁹⁹]`.
+  -- At this point, we've got all the facts about y
+  -- Now to apply one step of the Newton iteration on y.
+  unfold rsqrtNewton
+  -- `a = 0.5 * x`:  `a ≈ x/2` (`a` may be subnormal).
+  obtain ⟨a_finite, a_range⟩ := half_spec x_normal
+  -- `b = a * y`:  `b ≈  x/ 2 · y`.
   obtain ⟨b_normal, b_range⟩ := mul_approx a_finite y_normal a_range y_range
-  -- `c = b * y`:  `c ≈ x/2 · y · y = t/2 ∈ [0.466, 0.535]`.
+  -- `c = b * y`:  `c ≈ x / 2 · y · y ∈ [0.466, 0.535]` (from xyy_lo/hi).
   obtain ⟨c_normal, c_range⟩ := mul_approx b_normal.isPosFinite y_normal b_range y_range
-  -- `d = 1.5 - c`:  `d ≈ 3/2 - t/2`; the subtraction is well conditioned since `t/2 ≤ 0.535`.
+  -- `d = 1.5 - c`:  `d ≈ 3/2 - x / 2 · y · y`
+  -- the subtraction is well conditioned since `x / 2 · y · y ≤ 0.535`.
   obtain ⟨d_normal, d_range⟩ := sub_const_approx (u := 107 / 200) isPosNormal_threeHalves c_normal
     toRat_threeHalves c_range (by linarith)
-  -- `y₁ = y * d`:  `y₁ ≈ y (3/2 - t/2)`, an ideal value in `[2⁻¹⁰²¹, 2¹⁰⁰¹]`.
+  -- `y₁ = y * d`:  `y₁ ≈ y (3/2 - x / 2 · y · y) = yd`.
+  -- yd is the ideal value of the Newton iteration (full rational precision)
+  -- and y₁ the float computed value.
   have yd_lo : 1 / 2 ^ 1021 ≤ y.toRat * (3 / 2 - x.toRat / 2 * y.toRat * y.toRat) := by
     nlinarith [mul_le_mul_of_nonneg_left
       (show (9 : ℚ) / 10 ≤ 3 / 2 - x.toRat / 2 * y.toRat * y.toRat by linarith) y_pos.le]
@@ -108,8 +116,13 @@ theorem rsqrt_spec {x : Float} (hx : x.IsPosNormal) :
       (show 3 / 2 - x.toRat / 2 * y.toRat * y.toRat ≤ (11 : ℚ) / 10 by linarith) y_pos.le]
   obtain ⟨-, y₁_range⟩ := mul_approx y_normal.isPosFinite d_normal y_range d_range
     (hAB_lo := yd_lo) (hAB_hi := yd_hi)
-  -- Conclude: `x y₁² ∈ [L² · 249/250, H²]` with `L, H` concrete products of `1 ± k ε`.
-  obtain ⟨h_lo, h_hi⟩ := newton_float_bounds x_pos.le y_pos.le t_lo t_hi (y₁_range.congr (by ring))
+  -- At this point, we've proved something a little tighter than |y₁ - yd| < 5 ε.
+
+  -- Given y₁ is a good approximation of yd, which is an ideal newton step of y
+  -- and that y itself was a good approximation of the inverse square of x
+  -- conclude that y₁ is an even better approximation of the inverse square of x.
+  -- Specifically `x y₁² ∈ [L² · 249/250, H²]` with `L, H` concrete products of `1 ± 5 ε`.
+  obtain ⟨h_lo, h_hi⟩ := newton_float_bounds x_pos.le y_pos.le xyy_lo xyy_hi (y₁_range.congr (by ring))
   norm_num [eps] at h_lo h_hi ⊢
   constructor <;> linarith
 
