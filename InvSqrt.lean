@@ -1,7 +1,6 @@
 import InvSqrt.Basic
 import InvSqrt.Model
 import InvSqrt.Cubic
-import InvSqrt.Rat
 import InvSqrt.Guess
 import InvSqrt.Newton
 import InvSqrt.NewtonError

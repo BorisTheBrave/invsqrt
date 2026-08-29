@@ -86,8 +86,7 @@ the floating-point semantics come entirely from core Lean's `Float.Model`.
    the stationary-point identity `27(a+2q)(B−q)² = (a+2B)³ − (3q − (B−a))²(8B + a − 6q)` and below
    via concavity (cubic minus chord `= (q−lo)(hi−q)(K−2q)`). These are polynomial identities
    checked by `grind`, with the numeric endpoint values checked by `decide` on 160-bit integers.
-4. **Rationals** (`InvSqrt/Rat.lean`). The integer bounds are transported to
-   `(X·2^ex)(Y·2^ey)²` using `2^ex · (2^ey)² = 2^(−s)`.
+4. **Rationals.** `(X·2^ex)(Y·2^ey)² = X·Y²/2^s` since `ex + 2·ey = −s` (`Guess.mul_two_zpow_sq`).
 5. **Newton** (`InvSqrt/Newton.lean`). `t(3/2 − t/2)² = 1 − (t−1)²(3 − (t−1))/4`, bounded by
    `grind` with a couple of product hints.
 6. **Rounding lemmas** (`InvSqrt/Rounding.lean`). The model's `roundWithAccuracy` shifts the
@@ -106,8 +105,7 @@ the floating-point semantics come entirely from core Lean's `Float.Model`.
 | --- | --- |
 | `InvSqrt/Basic.lean` | Definitions: magic constant, guess, Newton step, `rsqrt`, `IsPosNormal`, `toRat` |
 | `InvSqrt/Model.lean` | `unpack`/`pack` on normal `binary64` bit patterns |
-| `InvSqrt/Cubic.lean` | Algebraic bounds on `(a + 2q + r)(B − q)²` |
-| `InvSqrt/Rat.lean` | Transport of integer bounds to rationals with powers of two |
+| `InvSqrt/Cubic.lean` | Algebraic bounds on `(2^52 + 2q + r)(B − q)²`: one generic lemma, three instances |
 | `InvSqrt/Guess.lean` | Main theorem `Float.rsqrtGuess_spec` |
 | `InvSqrt/Newton.lean` | Exact Newton step bound |
 | `InvSqrt/NewtonError.lean` | Rounding-error propagation through the floating-point Newton step |

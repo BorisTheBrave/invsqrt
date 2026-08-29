@@ -2,7 +2,6 @@ import Mathlib.Tactic
 import InvSqrt.Basic
 import InvSqrt.Model
 import InvSqrt.Cubic
-import InvSqrt.Rat
 
 /-!
 # Correctness of the fast inverse square root guess
@@ -110,6 +109,14 @@ theorem isPosNormal_rsqrtGuess {x : Float} (h : x.IsPosNormal) : (rsqrtGuess x).
 
 /-! ### The main theorem -/
 
+/-- `(X · 2^ex) · (Y · 2^ey)² = X · Y² / 2^s` when `ex + 2 ey = -s`. -/
+theorem mul_two_zpow_sq (X Y : ℕ) {ex ey : ℤ} {s : ℕ} (hs : ex + 2 * ey = -(s : ℤ)) :
+    (X : ℚ) * 2 ^ ex * ((Y : ℚ) * 2 ^ ey) ^ 2 = (X * Y ^ 2 : ℚ) / 2 ^ s := by
+  have : (2 : ℚ) ^ ex * (2 ^ ey) ^ 2 = 1 / 2 ^ s := by
+    rw [← zpow_ofNat, ← zpow_mul, ← zpow_add₀ two_ne_zero,
+      show ex + ey * 2 = -(s : ℤ) by omega, zpow_neg, zpow_natCast, one_div]
+  linear_combination (X * Y ^ 2 : ℚ) * this
+
 /-- **Fast inverse square root, initial guess.** For positive normal `x`, the guess
 `y₀ = rsqrtGuess x` satisfies `233/250 ≤ x · y₀² ≤ 107/100`, i.e. `|y₀ · √x - 1| < 0.035`. -/
 theorem rsqrtGuess_spec {x : Float} (hx : x.IsPosNormal) :
@@ -121,24 +128,18 @@ theorem rsqrtGuess_spec {x : Float} (hx : x.IsPosNormal) :
     toNat_rsqrtGuessBits hx]
   generalize hn : x.toBits.toNat = n at *
   have hm : n % 2 ^ 52 < 2 ^ 52 := Nat.mod_lt _ (by decide)
-  -- state the bounds as `466/500` and `535/500` so that both come from a single `D = 500`
-  rw [show (233 / 250 : Rat) = ((466 : Nat) : Rat) / ((500 : Nat) : Rat) by norm_num,
-    show (107 / 100 : Rat) = ((535 : Nat) : Rat) / ((500 : Nat) : Rat) by norm_num]
   -- split on the parity of the biased exponent `n / 2^52` and on the borrow
   rcases Nat.mod_two_eq_zero_or_one (n / 2 ^ 52) with hpar | hpar
   · rcases Nat.lt_or_ge 0x6EB50C7B537A9 (n % 2 ^ 52 / 2) with hb | hb
     · -- Case B: even exponent, borrow; `x · y₀² = X · Y² / 2^159`
-      obtain ⟨hlo, hhi⟩ := caseB_bounds_nat hm hb rfl
-        (Y := 2 ^ 52 + (0x5FE6EB50C7B537A9 - n / 2) % 2 ^ 52) (by omega)
-      exact bounds_of_nat_bounds (s := 159) (by decide) (by omega) (by omega) (by omega)
+      rw [mul_two_zpow_sq _ _ (s := 159) (by omega)]
+      exact caseB_bounds_nat hm hb rfl (by omega)
     · -- Case A: even exponent, no borrow; `x · y₀² = X · Y² / 2^157`
-      obtain ⟨hlo, hhi⟩ := caseA_bounds_nat hm hb rfl
-        (Y := 2 ^ 52 + (0x5FE6EB50C7B537A9 - n / 2) % 2 ^ 52) (by omega)
-      exact bounds_of_nat_bounds (s := 157) (by decide) (by omega) (by omega) (by omega)
+      rw [mul_two_zpow_sq _ _ (s := 157) (by omega)]
+      exact caseA_bounds_nat hb rfl (by omega)
   · -- Case C: odd exponent; `x · y₀² = X · Y² / 2^158`
-    obtain ⟨hlo, hhi⟩ := caseC_bounds_nat hm rfl
-      (Y := 2 ^ 52 + (0x5FE6EB50C7B537A9 - n / 2) % 2 ^ 52) (by omega)
-    exact bounds_of_nat_bounds (s := 158) (by decide) (by omega) (by omega) (by omega)
+    rw [mul_two_zpow_sq _ _ (s := 158) (by omega)]
+    exact caseC_bounds_nat hm rfl (by omega)
 
 /-- The lower bound of `rsqrtGuess_spec`. -/
 theorem le_toRat_mul_rsqrtGuess_sq {x : Float} (hx : x.IsPosNormal) :
